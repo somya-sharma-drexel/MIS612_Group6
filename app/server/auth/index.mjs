@@ -39,16 +39,19 @@ export function createAuth({ store, config, clock = () => new Date() }) {
   }
   const fails = new Map(); // username -> { n, lockedUntil }
 
+  // One shared demo password; each persona still gets its own salt/hash.
+  const setAll = (pw) => { for (const u of store.listUsers()) store.setPasswordHash(u.username, hashPassword(pw)); };
+
   const auth = {
     configured: () => store.passwordConfigured(),
     seedFromEnv() {
-      if (config.demoPassword && !store.passwordConfigured()) store.setPasswordHashForAll(hashPassword(config.demoPassword));
+      if (config.demoPassword && !store.passwordConfigured()) setAll(config.demoPassword);
     },
     /** First-run flow. Route layer restricts this to loopback and to the not-yet-configured state. */
     setupPassword(pw) {
       if (store.passwordConfigured()) { const e = new Error('Password already configured'); e.code = 'ALREADY_CONFIGURED'; throw e; }
       if (typeof pw !== 'string' || pw.length < MIN_PASSWORD) { const e = new Error(`Password must be at least ${MIN_PASSWORD} characters`); e.code = 'WEAK_PASSWORD'; throw e; }
-      store.setPasswordHashForAll(hashPassword(pw));
+      setAll(pw);
     },
     login(username, password) {
       const now = clock().getTime();

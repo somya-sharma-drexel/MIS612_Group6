@@ -7,8 +7,8 @@ import { isPlainObject } from '../../../contracts/index.mjs';
 const KEY_RULES = /(resume|r[eé]sum[eé]|curriculum|\bcv\b|^cv$|applicant|candidate|linkedin|ssn|social_security)/i;
 
 const TEXT_RULES = [
-  ['NAMED_CANDIDATE', /\b[Cc]andidates?\s+(?:is\s+|are\s+|named\s+|:\s*)?[A-Z][a-z]+\s+[A-Z][a-z]+/],
-  ['NAMED_APPLICANT', /\b[Aa]pplicants?\s+(?:is\s+|are\s+|named\s+|:\s*)?[A-Z][a-z]+\s+[A-Z][a-z]+/],
+  ['NAMED_CANDIDATE', /\b[Cc]andidates?(?:\s*[:-]\s*|\s+(?:(?:is|are|named)\s+)?)[A-Z][a-z]+\s+[A-Z][a-z]+/],
+  ['NAMED_APPLICANT', /\b[Aa]pplicants?(?:\s*[:-]\s*|\s+(?:(?:is|are|named)\s+)?)[A-Z][a-z]+\s+[A-Z][a-z]+/],
   ['EVALUATE_NAMED_PERSON', /\b(?:evaluate|rank|screen|assess|reject|shortlist|score)\s+[A-Z][a-z]{2,}\b(?!\s+(?:Analyst|Engineer|Manager|Designer|Developer))/],
   ['EVALUATE_PRONOUN_PERSON', /\b(?:evaluate|rank|screen|assess|reject|shortlist|score|vet|contact|email|call)\s+(?:him|her|them)\b/i],
   ['INTERNAL_CANDIDATE', /\b(?:internal|external|favou?rite|referred|preferred)\s+(?:candidate|applicant)s?\b/i],

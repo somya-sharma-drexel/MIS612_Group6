@@ -109,7 +109,7 @@ export class Store {
   clearCurrent(run_id, step) {
     this.db.prepare('DELETE FROM step_current WHERE run_id = ? AND step = ?').run(run_id, step);
   }
-  _hydrateResult(r) { return r && { ...r, output: parse(r.output_json) }; }
+  _hydrateResult(r) { return r ? { ...r, output: parse(r.output_json) } : null; }
   getCurrentResult(run_id, step) {
     return this._hydrateResult(this.db.prepare(
       `SELECT sr.* FROM step_current sc JOIN step_results sr
@@ -217,7 +217,7 @@ export class Store {
   createUser({ username, display_name, role, password_hash = null }) {
     this.db.prepare('INSERT OR IGNORE INTO users (username, display_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(username, display_name, role, password_hash, utcNow());
   }
-  setPasswordHashForAll(hash) { this.db.prepare('UPDATE users SET password_hash = ?').run(hash); }
+  setPasswordHash(username, hash) { this.db.prepare('UPDATE users SET password_hash = ? WHERE username = ?').run(hash, username); }
   getUserByName(username) { return this.db.prepare('SELECT * FROM users WHERE username = ?').get(username) ?? null; }
   getUserById(id) { return this.db.prepare('SELECT * FROM users WHERE user_id = ?').get(id) ?? null; }
   listUsers() { return this.db.prepare('SELECT user_id, username, display_name, role FROM users ORDER BY user_id').all(); }

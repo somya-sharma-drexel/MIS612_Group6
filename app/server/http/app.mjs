@@ -33,7 +33,8 @@ export function createApp(svc) {
     try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); return v; } catch { fail(400, 'BAD_JSON', 'Body is not valid JSON.'); }
   }
 
-  const isLoopback = (req) => LOOPBACK.has(req.socket.remoteAddress);
+  // config.isLoopback is a test hook only (simulates remote callers); production uses the socket address.
+  const isLoopback = (req) => (config.isLoopback ? config.isLoopback(req) : LOOPBACK.has(req.socket.remoteAddress));
   const userOf = (req) => auth.userFromToken(auth.tokenFromCookieHeader(req.headers.cookie));
   const requireUser = (req) => userOf(req) ?? fail(401, 'UNAUTHENTICATED', 'Sign in required.');
 

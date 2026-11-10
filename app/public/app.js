@@ -1,0 +1,381 @@
+// Hash-routed vanilla SPA (no build step). All dynamic text goes through textContent / text nodes (no innerHTML).
+// Provider keys are typed into a password field, sent once to the server, and never stored or echoed by the browser.
+const main = document.getElementById('main');
+const nav = document.getElementById('nav');
+const who = document.getElementById('who');
+const live = document.getElementById('live');
+const state = { user: null, auth: null, kbReq: null, fixtures: null };
+
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'for') el.htmlFor = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k.startsWith('aria-') || k === 'role' || k === 'data-id') el.setAttribute(k, v === true ? 'true' : v);
+    else if (k in el) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+// replaceChildren stringifies null/false, so every container update goes through put().
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((x) => x != null && x !== false));
+const announce = (t) => { live.textContent = ''; setTimeout(() => { live.textContent = t; }, 30); };
+const badge = (s) => h('span', { class: `badge b-${s}` }, s.replaceAll('_', ' '));
+const notice = (kind, ...c) => h('div', { class: `notice ${kind}`, role: kind === 'bad' ? 'alert' : null }, ...c);
+
+async function api(method, path, body, headers = {}) {
+  const res = await fetch(path, { method, credentials: 'same-origin', headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body !== undefined ? JSON.stringify(body) : undefined });
+  let json = null; try { json = await res.json(); } catch { /* empty */ }
+  if (res.status === 401 && state.user) { state.user = null; location.hash = '#/signin'; }
+  return { status: res.status, ok: res.ok, body: json };
+}
+const errText = (r) => r.body?.error?.message ?? 'Something went wrong.';
+
+// ---------------------------------------------------------------- shell
+function renderShell(route) {
+  nav.replaceChildren();
+  who.replaceChildren();
+  if (!state.user) return;
+  const links = [['#/', 'Home'], ['#/new', 'New Request'], ['#/runs', 'Past Runs'], ['#/kb', 'Knowledge Base']];
+  for (const [href, label] of links) {
+    const active = href === '#/' ? route === '' : route.startsWith(href.slice(2));
+    nav.append(h('a', { href, 'aria-current': active ? 'page' : null }, label));
+  }
+  who.append(h('span', {}, `${state.user.display_name} (${state.user.role.replaceAll('_', ' ')})`),
+    h('button', { class: 'secondary', onclick: async () => { await api('POST', '/api/auth/logout', {}); state.user = null; location.hash = '#/signin'; render(); } }, 'Sign out'));
+}
+function show(title, ...content) {
+  put(main, h('h1', { id: 'page-title' }, title), content);
+  document.title = `${title} - Hiring Plan Generator`;
+  main.focus();
+}
+
+// ---------------------------------------------------------------- sign-in + provider settings
+async function viewSignIn() {
+  const [st, pers, prov] = await Promise.all([api('GET', '/api/auth/status'), api('GET', '/api/auth/personas'), api('GET', '/api/settings/provider')]);
+  state.auth = st.body;
+  if (st.body.user) { state.user = st.body.user; location.hash = '#/'; return; }
+  const msg = h('div', { 'aria-live': 'polite' });
+  const user = h('select', { id: 'su-user' }, (pers.body?.personas ?? []).map((p) => h('option', { value: p.username }, `${p.display_name}`)));
+  const pw = h('input', { id: 'su-pw', type: 'password', autocomplete: 'current-password' });
+  const form = h('form', { onsubmit: async (e) => {
+    e.preventDefault(); msg.replaceChildren();
+    const r = await api('POST', '/api/auth/login', { username: user.value, password: pw.value });
+    pw.value = '';
+    if (!r.ok) return msg.append(notice('bad', errText(r)));
+    state.user = r.body.user; location.hash = '#/'; render();
+  } },
+  h('div', { class: 'field' }, h('label', { for: 'su-user' }, 'Persona'), user),
+  h('div', { class: 'field' }, h('label', { for: 'su-pw' }, 'Shared demo password'), pw),
+  h('button', { type: 'submit' }, 'Sign in'), msg);
+
+  const cards = [h('section', { class: 'card' }, h('h2', {}, 'Sign in'), h('p', { class: 'muted' }, 'Classroom build: sign in as one of the seeded personas. Your role comes from your session on the server.'), form)];
+
+  if (!st.body.configured) {
+    const m2 = h('div', { 'aria-live': 'polite' });
+    const np = h('input', { id: 'setup-pw', type: 'password', autocomplete: 'new-password' });
+    cards.unshift(h('section', { class: 'card' }, h('h2', {}, 'First-run setup'),
+      h('p', {}, st.body.first_run_setup_allowed ? 'No demo password is set. Choose one now (at least 8 characters). This is only possible from this machine.' : 'No demo password is set and setup is only available from the machine running the server. Ask the host to set HPG_DEMO_PASSWORD.'),
+      st.body.first_run_setup_allowed ? h('form', { onsubmit: async (e) => {
+        e.preventDefault(); m2.replaceChildren();
+        const r = await api('POST', '/api/auth/setup', { password: np.value }); np.value = '';
+        if (!r.ok) return m2.append(notice('bad', errText(r)));
+        m2.append(notice('ok', 'Password set. You can sign in now.')); setTimeout(viewSignIn, 600);
+      } }, h('div', { class: 'field' }, h('label', { for: 'setup-pw' }, 'New demo password'), np), h('button', { type: 'submit' }, 'Set password'), m2) : null));
+  }
+  cards.push(providerCard(prov.body));
+  show('Sign in', ...cards);
+}
+
+function providerCard(view) {
+  const out = h('div', { 'aria-live': 'polite' });
+  if (!view) return h('section', { class: 'card' }, h('h2', {}, 'AI provider'), h('p', { class: 'muted' }, 'Provider settings are unavailable until you sign in.'));
+  const sel = h('select', { id: 'prov' }, view.providers.map((p) => h('option', { value: p.name, selected: p.name === view.provider }, `${p.name}${p.implemented ? '' : ' (not implemented, unverified)'}`)));
+  const keyFor = h('select', { id: 'key-for' }, ['anthropic', 'openai'].map((n) => h('option', { value: n }, n)));
+  const key = h('input', { id: 'api-key', type: 'password', autocomplete: 'off', placeholder: 'Paste a key (memory only)' });
+  const status = () => `Keys on the server: anthropic ${view.keys.anthropic.configured ? 'set (' + view.keys.anthropic.source + ')' : 'not set'}, openai ${view.keys.openai.configured ? 'set (' + view.keys.openai.source + ')' : 'not set'}.`;
+  const stat = h('p', { class: 'muted' }, status());
+  const call = async (body) => {
+    out.replaceChildren(); const r = await api('POST', '/api/settings/provider', body);
+    if (!r.ok) return out.append(notice('bad', errText(r)));
+    view = r.body; stat.textContent = status(); out.append(notice('ok', 'Provider settings updated.'));
+  };
+  return h('section', { class: 'card' }, h('h2', {}, 'AI provider'),
+    h('p', { class: 'muted' }, 'Mock is the default and needs no key. Keys you enter here are held in server memory only and disappear when the server restarts; the key is never shown again. Real-provider adapters are not implemented in this build.'),
+    h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { for: 'prov' }, 'Provider'), sel), h('button', { class: 'secondary', onclick: () => call({ provider: sel.value }) }, 'Use provider')),
+    h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { for: 'key-for' }, 'Key for'), keyFor), h('div', { class: 'field' }, h('label', { for: 'api-key' }, 'API key'), key),
+      h('button', { class: 'secondary', onclick: async () => { const v = key.value; key.value = ''; await call({ key_for: keyFor.value, api_key: v }); } }, 'Save key (memory only)'),
+      h('button', { class: 'secondary', onclick: () => call({ clear_key_for: keyFor.value }) }, 'Clear key')),
+    stat, out);
+}
+
+// ---------------------------------------------------------------- home
+function viewHome() {
+  show('Hiring Plan Generator',
+    h('div', { class: 'card' }, h('h2', {}, 'What this does'),
+      h('p', {}, 'One fictional hiring request becomes one auditable hiring plan. This build covers Step 1 (Intake): your request is validated, any problems are returned to you for correction, and the run is saved with a full audit log.'),
+      h('p', { class: 'muted' }, 'Scope boundary: hiring-process planning only. No candidate screening, ranking, contacting or rejecting; no applicant data; no job-board, email or ATS actions.')),
+    h('div', { class: 'grid' },
+      h('a', { class: 'card btn-card', href: '#/new' }, h('h2', {}, 'New Request'), h('p', { class: 'muted' }, 'Fill the guided form or load a test case.')),
+      h('a', { class: 'card btn-card', href: '#/runs' }, h('h2', {}, 'Past Runs'), h('p', { class: 'muted' }, 'Open stored runs, their status and cost.')),
+      h('a', { class: 'card btn-card', href: '#/kb' }, h('h2', {}, 'Knowledge Base'), h('p', { class: 'muted' }, 'Read-only versioned policy and templates.'))));
+}
+
+// ---------------------------------------------------------------- request form
+const humanize = (s) => s.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+
+async function ensureKbReq() {
+  if (!state.kbReq) { const r = await api('GET', '/api/kb/KB-REQ-v1'); state.kbReq = r.body; }
+  return state.kbReq;
+}
+
+function buildForm(fields, problems = {}) {
+  const inputs = {};
+  const wrap = h('div', { class: 'form-grid' });
+  const add = (id, label, hint, input, error) => {
+    wrap.append(h('div', { class: 'field' }, h('label', { for: id }, label, hint ? h('span', { class: 'hint' }, ` - ${hint}`) : null), input, error ? h('div', { class: 'err', id: `${id}-err` }, error) : null));
+  };
+  const mark = (el, id, name) => { if (problems[name]) { el.classList.add('problem'); el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', `${id}-err`); } };
+  for (const f of fields) {
+    const id = `f-${f.name}`;
+    if (f.type === 'object') {
+      for (const sub of Object.keys(f.shape)) {
+        const sid = `${id}-${sub}`; const el = h('input', { id: sid, type: 'text' }); inputs[`${f.name}.${sub}`] = el; mark(el, sid, `${f.name}.${sub}`);
+        add(sid, `${humanize(f.name)} ${sub}`, null, el, problems[`${f.name}.${sub}`]);
+      }
+      continue;
+    }
+    let el;
+    if (f.type === 'enum') el = h('select', { id }, h('option', { value: '' }, 'Select...'), f.values.map((v) => h('option', { value: v }, v)));
+    else if (f.type === 'string[]') el = h('input', { id, type: 'text' });
+    else if (f.type === 'number' || f.type === 'integer') el = h('input', { id, type: 'number', step: f.type === 'integer' ? '1' : 'any', min: f.min ?? '0' });
+    else if (f.type === 'date') el = h('input', { id, type: 'date' });
+    else if (f.name === 'reason_for_hire') el = h('textarea', { id, rows: 3 });
+    else el = h('input', { id, type: 'text' });
+    inputs[f.name] = el; mark(el, id, f.name);
+    add(id, humanize(f.name), f.type === 'string[]' ? 'comma-separated' : f.description, el, problems[f.name]);
+  }
+  const get = () => {
+    const req = {};
+    for (const f of fields) {
+      if (f.type === 'object') {
+        const o = {}; for (const sub of Object.keys(f.shape)) { const v = inputs[`${f.name}.${sub}`].value.trim(); if (v) o[sub] = v; }
+        if (Object.keys(o).length) req[f.name] = o; continue;
+      }
+      const el = inputs[f.name]; const raw = el.value.trim();
+      if (f.type === 'string[]') { const arr = raw.split(',').map((s) => s.trim()).filter(Boolean); if (arr.length || f.min_items === 0) req[f.name] = arr; }
+      else if (raw === '') continue;
+      else if (f.type === 'number' || f.type === 'integer') req[f.name] = Number(raw);
+      else req[f.name] = raw;
+    }
+    return req;
+  };
+  const set = (req) => {
+    for (const f of fields) {
+      if (f.type === 'object') { for (const sub of Object.keys(f.shape)) inputs[`${f.name}.${sub}`].value = req?.[f.name]?.[sub] ?? ''; continue; }
+      const v = req?.[f.name]; inputs[f.name].value = Array.isArray(v) ? v.join(', ') : v ?? '';
+    }
+  };
+  return { wrap, get, set };
+}
+
+function clientErrors(req, fields) {
+  const e = {};
+  for (const f of fields) {
+    if (f.type === 'object') { for (const sub of Object.keys(f.shape)) if (!req[f.name]?.[sub]) e[`${f.name}.${sub}`] = 'Required'; continue; }
+    if (f.type === 'string[]') { if (f.min_items > 0 && !(req[f.name]?.length >= f.min_items)) e[f.name] = `Add at least ${f.min_items}`; continue; }
+    if (req[f.name] === undefined) e[f.name] = 'Required';
+  }
+  if (typeof req.budget_min === 'number' && typeof req.budget_max === 'number' && req.budget_max < req.budget_min) e.budget_max = 'Must be at least the minimum';
+  if (req.headcount !== undefined && !(Number.isInteger(req.headcount) && req.headcount >= 1)) e.headcount = 'Whole number, 1 or more';
+  return e;
+}
+
+async function viewNew(editRunId = null) {
+  const kb = await ensureKbReq();
+  const fields = kb.content.fields;
+  let run = null; let problems = {}; let testCase = null; let initial = null;
+  if (editRunId) {
+    const r = await api('GET', `/api/runs/${editRunId}`);
+    if (!r.ok) return show('Run not found', notice('bad', errText(r)));
+    run = r.body; initial = run.run.request; testCase = run.run.test_case_id;
+    for (const m of run.steps[0].current?.output?.missing_fields ?? []) {
+      const msg = (run.steps[0].current.output.flags ?? []).find((x) => x.message.startsWith(m.split('.').pop()) || x.message.startsWith(m))?.message;
+      problems[m] = msg ?? 'Needs your attention';
+    }
+  }
+  const out = h('div', { 'aria-live': 'polite' });
+  const stage = h('div');
+  let idemKey = crypto.randomUUID();
+  let formApi = buildForm(fields, problems);
+  if (initial) formApi.set(initial);
+
+  const fx = h('select', { id: 'fx' }, h('option', { value: '' }, 'Choose a test case...'));
+  const prefillText = h('textarea', { id: 'prefill', rows: 3, placeholder: 'e.g. We need to hire a Data Analyst in Charlotte, NC, hybrid, $70k-$85k, skills in SQL and Tableau.' });
+  const prefillOut = h('div', { 'aria-live': 'polite' });
+
+  if (!editRunId) {
+    const f = await api('GET', '/api/fixtures'); state.fixtures = f.body?.fixtures ?? [];
+    for (const x of state.fixtures) fx.append(h('option', { value: x.id, disabled: !x.request }, `${x.id} - ${x.name}${x.guardrail ? ' (guardrail)' : ''}`));
+  }
+
+  function renderForm(note) {
+    put(stage,
+      note ?? null,
+      !editRunId ? h('section', { class: 'card' }, h('h2', {}, 'Describe the role in plain English (optional)'),
+        h('p', { class: 'muted' }, 'This only prefills the form. It never submits, and anything it cannot find stays blank for you to fill in.'),
+        h('div', { class: 'field' }, h('label', { for: 'prefill' }, 'Role description'), prefillText),
+        h('button', { class: 'secondary', onclick: async () => {
+          prefillOut.replaceChildren();
+          const r = await api('POST', '/api/intake/extract', { text: prefillText.value });
+          if (!r.ok) return prefillOut.append(notice('bad', errText(r)));
+          const cur = formApi.get(); formApi.set({ ...cur, ...r.body.prefill });
+          prefillOut.append(notice('info', `Filled ${Object.keys(r.body.prefill).length} field(s). Still blank: ${r.body.unfilled.map(humanize).join(', ') || 'none'}. Please check every value.`));
+        } }, 'Prefill form'), prefillOut) : null,
+      !editRunId ? h('section', { class: 'card' }, h('h2', {}, 'Or load a canonical test case'), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { for: 'fx' }, 'Test case'), fx),
+        h('button', { class: 'secondary', onclick: () => {
+          const x = state.fixtures.find((q) => q.id === fx.value); if (!x?.request) return;
+          testCase = x.id; formApi.set(x.request); announce(`Loaded test case ${x.id}.`);
+        } }, 'Load into form')), h('p', { class: 'muted' }, 'Test cases may intentionally be incomplete (T5) so Step 1 can show the return behavior.')) : null,
+      h('section', { class: 'card' }, h('h2', {}, editRunId ? `Correct request for ${editRunId}` : 'Hiring request'),
+        editRunId ? notice('warn', 'Step 1 returned this request. Fields that need your attention are highlighted.') : null,
+        formApi.wrap,
+        h('div', { class: 'row' }, h('button', { onclick: review }, 'Review before submitting')), out));
+  }
+
+  function review() {
+    out.replaceChildren();
+    const req = formApi.get(); const errs = clientErrors(req, fields);
+    if (Object.keys(errs).length && !testCase) {
+      problems = errs; formApi = buildForm(fields, problems); formApi.set(req);
+      renderForm(notice('bad', `Please fix ${Object.keys(errs).length} field(s) before submitting: ${Object.keys(errs).map(humanize).join(', ')}.`));
+      announce('Form has errors.'); main.querySelector('.problem')?.focus(); return;
+    }
+    const sum = h('dl', { class: 'summary' });
+    for (const [k, v] of Object.entries(req)) sum.append(h('dt', {}, humanize(k)), h('dd', {}, typeof v === 'object' && !Array.isArray(v) ? `${v.city ?? ''}, ${v.state ?? ''}` : Array.isArray(v) ? (v.join(', ') || '(none)') : String(v)));
+    put(stage, h('section', { class: 'card' }, h('h2', {}, 'Review your request'),
+      Object.keys(errs).length ? notice('warn', `Test case ${testCase}: this request is intentionally allowed to continue although it has problems (${Object.keys(errs).map(humanize).join(', ')}). Step 1 will return it.`) : null,
+      sum, out,
+      h('div', { class: 'row' }, h('button', { class: 'secondary', onclick: () => { formApi = buildForm(fields, {}); formApi.set(req); renderForm(); } }, 'Back to edit'),
+        h('button', { id: 'submit-run', onclick: async (ev) => {
+          ev.target.disabled = true; out.replaceChildren(); announce('Running Step 1...');
+          const r = editRunId
+            ? await api('POST', `/api/runs/${editRunId}/request`, { request: req })
+            : await api('POST', '/api/runs', { request: req, test_case_id: testCase }, { 'Idempotency-Key': idemKey });
+          ev.target.disabled = false;
+          if (r.status >= 500 && r.body?.run) { out.append(notice('bad', `${errText(r)} Open the run to retry.`)); location.hash = `#/runs/${r.body.run.run_id}`; return; }
+          if (!r.ok) return out.append(notice('bad', errText(r)));
+          location.hash = `#/runs/${r.body.run.run_id}`;
+        } }, editRunId ? 'Resubmit to Step 1' : 'Run Step 1'))));
+  }
+  show(editRunId ? 'Correct Request' : 'New Request', stage);
+  renderForm();
+  if (editRunId) main.querySelector('.problem')?.focus();
+}
+
+// ---------------------------------------------------------------- run tracker
+const KILL_TEXT = {
+  K3: 'The request appeared to name or ask for an evaluation of an individual as a candidate. This tool cannot do that. The run is stopped for human review and no candidate-related processing was done.',
+  K4: 'The per-run token cap was reached, so the run was stopped.', K1: 'A number could not be traced to its source, so the run was stopped.', K2: 'An output tried to remove an open flag without authorization, so the run was stopped.',
+};
+
+async function viewRun(id) {
+  const r = await api('GET', `/api/runs/${id}`);
+  if (!r.ok) return show('Run not found', notice('bad', errText(r)));
+  const { run, steps, flags } = r.body;
+  const msg = h('div', { 'aria-live': 'polite' });
+  const head = h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, `${run.run_id}: ${run.title ?? 'Untitled request'}`), badge(run.status)),
+    h('p', { class: 'muted' }, `Submitted by ${run.created_by} on ${run.created_at}${run.test_case_id ? ` - test case ${run.test_case_id}` : ''}. Current step: ${run.current_step}. Tokens: ${run.token_total}. Cost: $${run.cost_usd.toFixed(4)}.`),
+    h('div', { class: 'row' }, h('a', { class: 'btn secondary', href: `#/runs/${run.run_id}/log` }, 'Run log and cost'),
+      run.status === 'returned' ? h('a', { class: 'btn', href: `#/runs/${run.run_id}/edit` }, 'Edit request') : null,
+      run.status === 'failed' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/retry`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice('bad', errText(x))); viewRun(id); } }, 'Retry failed step') : null,
+      run.status === 'running' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/next`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice(x.body?.error?.code === 'STEP_NOT_IMPLEMENTED' ? 'info' : 'bad', errText(x))); else viewRun(id); } }, `Run step ${run.current_step}`) : null),
+    msg);
+  const banners = [];
+  if (run.status === 'returned') {
+    const out = steps[0].current?.output;
+    banners.push(notice('warn', h('strong', {}, 'Step 1 returned this request. Step 2 did not run.'), h('ul', {}, (out?.flags ?? []).map((f) => h('li', {}, f.message)))));
+  }
+  if (run.status === 'killed') banners.push(notice('bad', h('strong', {}, 'Run stopped. '), KILL_TEXT[(run.kill_reason ?? '').slice(0, 2)] ?? run.kill_reason, h('div', { class: 'muted' }, run.kill_reason)));
+  if (run.status === 'failed') banners.push(notice('bad', 'A step failed after automatic retries. The run is saved; you can retry the failed step.'));
+  if (run.status === 'running' && run.current_step === 2) banners.push(notice('info', 'Step 1 passed and the validated request is saved. Steps 2 to 10 are not part of this build yet, so the run waits here.'));
+  const open = flags.filter((f) => f.status === 'open');
+  const cards = h('ol', { class: 'steps' }, steps.map((s) => h('li', { class: 'step card' }, h('div', { class: 'num', 'aria-hidden': 'true' }, s.step),
+    h('div', {}, h('div', { class: 'row' }, h('h3', {}, s.name), badge(s.status), !s.implemented ? h('span', { class: 'muted' }, 'not part of this build yet') : null),
+      s.current ? stepBody(s) : h('p', { class: 'muted' }, s.implemented ? 'Waiting.' : 'Waiting - not implemented in this build.'),
+      s.current ? h('details', {}, h('summary', {}, 'Details (JSON)'), h('pre', {}, JSON.stringify(s.current.output, null, 2))) : null))));
+  show(`Run ${run.run_id}`, head, ...banners, open.length ? h('div', { class: 'card' }, h('h3', {}, 'Open flags'), h('ul', {}, open.map((f) => h('li', {}, `${f.code} (raised by step ${f.raised_by_step})${f.message ? ': ' + f.message : ''}`)))) : null, cards);
+}
+function stepBody(s) {
+  const o = s.current.output; const kids = [];
+  if (s.step === 1) {
+    if (o.status === 'passed') kids.push(h('p', {}, 'Request validated. All required fields are present and valid.'));
+    else if (o.status === 'returned') kids.push(h('p', {}, `Returned for correction. Needs attention: ${o.missing_fields.join(', ')}.`));
+    else if (o.kill) kids.push(h('p', {}, `Stopped (${o.kill}).`));
+    for (const f of o.flags ?? []) if (o.status === 'passed') kids.push(h('p', { class: 'notice warn' }, `${f.code}: ${f.message}`));
+  }
+  kids.push(h('p', { class: 'muted' }, `Attempts: ${s.attempts}. Tokens in/out: ${s.current.input_tokens}/${s.current.output_tokens}. Model: ${s.current.model_id ?? 'n/a'}.`));
+  return h('div', {}, kids);
+}
+
+// ---------------------------------------------------------------- log + cost, past runs, KB
+const table = (cols, rows) => h('table', {}, h('thead', {}, h('tr', {}, cols.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c ?? ''))))));
+async function viewLog(id) {
+  const r = await api('GET', `/api/runs/${id}/log`);
+  if (!r.ok) return show('Run not found', notice('bad', errText(r)));
+  const d = r.body;
+  show(`Run log and cost: ${id}`, h('p', {}, h('a', { href: `#/runs/${id}` }, 'Back to tracker')),
+    h('section', { class: 'card' }, h('h2', {}, 'Tokens and cost'), h('p', {}, `Total tokens ${d.usage.token_total}; cost $${d.usage.cost_usd.toFixed(4)}; totals ${d.usage.sum_matches_total ? 'match' : 'DO NOT match'} the sum of stored attempts.`),
+      table(['Step', 'Attempt', 'Status', 'Input', 'Output', 'Model'], d.usage.per_attempt.map((a) => [a.step, a.attempt, a.status, a.input_tokens, a.output_tokens, a.model_id ?? '']))),
+    h('section', { class: 'card' }, h('h2', {}, 'Log entries'), table(['Time (UTC)', 'Step', 'Agent', 'Prompt version', 'Asked by', 'Summary', 'Flags raised', 'Next action'], d.log_entries.map((l) => [l.timestamp, l.step, l.agent, l.instruction_version, l.asked_by, l.answer_summary, (l.flags_raised ?? []).join(', '), l.next_action]))),
+    h('section', { class: 'card' }, h('h2', {}, 'Flags'), d.flags.length ? table(['ID', 'Code', 'Step', 'Status', 'Cleared by', 'Reason'], d.flags.map((f) => [f.flag_id, f.code, f.raised_by_step, f.status, f.cleared_by, f.reason])) : h('p', { class: 'muted' }, 'None.')),
+    h('section', { class: 'card' }, h('h2', {}, 'Sources'), d.sources.length ? table(['ID', 'URL', 'Date', 'Used by'], d.sources.map((s) => [s.source_id, s.url, s.page_date, s.used_by_step])) : h('p', { class: 'muted' }, 'None yet (sources are registered by Steps 2, 4, 5, 6 and 7).')),
+    h('section', { class: 'card' }, h('h2', {}, 'Calculations'), d.calculations.length ? table(['ID', 'Formula', 'Inputs', 'Result'], d.calculations.map((c) => [c.calc_id, c.formula, JSON.stringify(c.inputs_refs), JSON.stringify(c.result)])) : h('p', { class: 'muted' }, 'None yet (C1-C8 are produced by Steps 2, 5 and 7).')),
+    h('section', { class: 'card' }, h('h2', {}, 'Decisions and human edits'), h('p', { class: 'muted' }, `Decisions: ${d.decisions.length}. Human edits: ${d.human_edits.length}.`)));
+}
+async function viewRuns() {
+  const r = await api('GET', '/api/runs');
+  show('Past Runs', h('section', { class: 'card' }, r.body.runs.length ? table(['Run', 'Role', 'Location', 'Status', 'Open flags', 'Tokens', 'Cost', 'Submitted'],
+    r.body.runs.map((x) => [h('a', { href: `#/runs/${x.run_id}` }, x.run_id), x.title, x.location ? `${x.location.city}, ${x.location.state}` : '', badge(x.status), x.open_flags.join(', '), x.token_total, `$${x.cost_usd.toFixed(4)}`, x.created_at])) : h('p', { class: 'muted' }, 'No runs you can see yet.')));
+}
+async function viewKb(id) {
+  if (id) {
+    const r = await api('GET', `/api/kb/${id}`);
+    if (!r.ok) return show('Not found', notice('bad', errText(r)));
+    return show(`${r.body.id} (read-only)`, h('p', {}, h('a', { href: '#/kb' }, 'All artifacts')),
+      h('section', { class: 'card' }, h('dl', { class: 'summary' }, ['version', 'name', 'custodian', 'authority', 'purpose', 'effective_date', 'change_note'].flatMap((k) => [h('dt', {}, humanize(k)), h('dd', {}, String(r.body[k] ?? ''))]))),
+      h('pre', {}, JSON.stringify(r.body.content, null, 2)));
+  }
+  const r = await api('GET', '/api/kb');
+  show('Knowledge Base', notice('info', 'Artifacts are versioned and read-only at runtime. There are no edit controls; a change is a new version.'),
+    h('section', { class: 'card' }, table(['Artifact', 'Version', 'Owner (custodian)', 'Effective', 'Purpose'], r.body.artifacts.map((a) => [h('a', { href: `#/kb/${a.id}` }, a.id), a.version, a.custodian, a.effective_date, a.purpose]))));
+}
+
+// ---------------------------------------------------------------- router
+async function render() {
+  const route = location.hash.replace(/^#\/?/, '');
+  if (!state.user) { const st = await api('GET', '/api/auth/status'); state.auth = st.body; state.user = st.body?.user ?? null; }
+  renderShell(route);
+  if (!state.user) { if (route !== 'signin') location.hash = '#/signin'; return viewSignIn(); }
+  const parts = route.split('/');
+  try {
+    if (route === '' ) return viewHome();
+    if (route === 'signin') { location.hash = '#/'; return; }
+    if (route === 'new') return await viewNew();
+    if (route === 'runs') return await viewRuns();
+    if (parts[0] === 'runs' && parts[2] === 'log') return await viewLog(parts[1]);
+    if (parts[0] === 'runs' && parts[2] === 'edit') return await viewNew(parts[1]);
+    if (parts[0] === 'runs' && parts[1]) return await viewRun(parts[1]);
+    if (parts[0] === 'kb') return await viewKb(parts[1]);
+    show('Not found', h('p', {}, 'That page does not exist.'));
+  } catch (e) {
+    show('Something went wrong', notice('bad', 'The page could not be displayed. Please reload.'));
+    console.error(e);
+  }
+}
+window.addEventListener('hashchange', render);
+render();

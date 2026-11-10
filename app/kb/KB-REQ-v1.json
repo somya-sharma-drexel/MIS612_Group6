@@ -1,0 +1,28 @@
+{
+  "id": "KB-REQ-v1",
+  "version": 1,
+  "name": "Hiring Request Template",
+  "custodian": "M1 with team",
+  "authority": "Shared request contract; all three members approve schema changes",
+  "purpose": "Defines the required fields of the hiring request used by Step 1 and every downstream step (Core Contract v1.1, Section 21.2).",
+  "effective_date": "2026-11-09",
+  "change_note": "Initial release from Core Contract v1.1 Section 21.2 / Appendix A.",
+  "content": {
+    "fields": [
+      { "name": "title", "type": "string", "required": true, "description": "Role title" },
+      { "name": "level", "type": "string", "required": true, "description": "Role level/seniority" },
+      { "name": "department", "type": "string", "required": true, "description": "Hiring department" },
+      { "name": "location", "type": "object", "required": true, "shape": { "city": "string", "state": "string" }, "description": "{city, state}" },
+      { "name": "work_mode", "type": "enum", "required": true, "values": ["onsite", "hybrid", "remote"], "description": "Frozen enum" },
+      { "name": "required_skills", "type": "string[]", "required": true, "min_items": 1, "description": "At least one skill" },
+      { "name": "preferred_skills", "type": "string[]", "required": true, "min_items": 0, "description": "May be empty" },
+      { "name": "budget_min", "type": "number", "required": true, "description": "Annual base-pay minimum; same currency/unit as budget_max" },
+      { "name": "budget_max", "type": "number", "required": true, "gte": "budget_min", "description": "Annual base-pay maximum; >= budget_min" },
+      { "name": "requested_start_date", "type": "date", "required": true, "description": "ISO YYYY-MM-DD" },
+      { "name": "headcount", "type": "integer", "required": true, "min": 1, "description": ">= 1" },
+      { "name": "reason_for_hire", "type": "string", "required": true, "description": "Business reason; fictional project data only" }
+    ],
+    "scope_screen": "Request text may not provide candidate records or direct the system to evaluate a real individual (K3 / guardrail G4).",
+    "start_soon_threshold_days": 28
+  }
+}

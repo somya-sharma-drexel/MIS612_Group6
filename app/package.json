@@ -1,0 +1,12 @@
+{
+  "name": "hiring-plan-generator",
+  "version": "0.1.0-handoff-a",
+  "private": true,
+  "type": "module",
+  "description": "Hiring Plan Generator - Master Spec v1.0 / Core Contract v1.1 (zero external packages)",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\""
+  }
+}

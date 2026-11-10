@@ -1,0 +1,30 @@
+# Runtime / generated data (Master Spec Prereq A, B)
+app/data/*
+!app/data/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+demo-password*
+
+# Logs and provider output
+*.log
+logs/
+provider-responses/
+
+# Labor-data source files (OEWS is local runtime data, not source code)
+*.xlsx
+*.zip
+
+# Tooling
+node_modules/
+.DS_Store
+Thumbs.db
+.claude/

@@ -68,7 +68,7 @@ tests 98 | pass 86 | fail 0 | cancelled 0 | skipped 0 | todo 12
   executor; **NOT YET APPLICABLE:** G4 K3 review UX, Step 10, live providers. Details: `docs/test-matrix.md`.
 - Canonical Step 1 outcomes for T1-T5 and G4 PASS (T1 pass; T2/T3 pass Step 1; T4 passes with `START_DATE_SOON`; T5 returned with Step 2 not run;
   G4 K3 stop with zero model calls).
-- A fresh `git clone` was cloned and `npm test` was run in it (see the final report for the result).
+- Clean-clone check: a fresh `git clone` of `main` into an empty folder ran `npm test` with the identical result (98 / 86 pass / 0 fail / 12 todo); only `.env.example` and `app/data/.gitkeep` match any data/env pattern among tracked files.
 
 ## Manual acceptance checks (built-in Chromium pane, Mock mode, 2026-11-09)
 

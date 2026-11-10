@@ -1,0 +1,50 @@
+# Cross-Member Information Requests (Section 21.13 format)
+
+Requesting module: **Member 1 (Somya) - Handoff A platform/Step 1**. Responses must be recorded in the authoritative artifact
+(contract-change log, KB file, or `docs/decisions.md`), not left in chat. Members: M1 Somya, M2 Jessica, M3 Fia (Decision D8 resolved).
+
+## REQ-1 - Decide the agent-call envelope and the `closed` state (CC-001, CC-002)
+
+| Field | Content |
+|---|---|
+| 1. Requesting module | Member 1 - agent-call envelope, run state machine |
+| 2. Responsible | **All three members** (shared contract; Section 18.1 needs all three approvals) |
+| 3. Needed | (a) CC-001: Section 21.3 and Appendix B define different "frozen" envelopes. Choose one: **A)** Section 21.3 authoritative, Appendix B informative (current implementation, no change); **B)** additive merge of 21.3 + `usage`, `diagnostics`, `flags_cleared_requests`. (b) CC-002: Section 6.1 allows `closed` but the frozen run-status enum lacks it. Choose: **A)** keep the enum; represent "reject/close" via a Step 9 `reject` decision on a killed/failed/returned run (no new status); **B)** add `closed` to the enum with a contract version bump. |
+| 4. Why / blocked | (a) Every step's agent interface; M2 starts Steps 2-5 on 21.3 unless told otherwise. (b) Blocks only M3's Step 9 human reject and K3 confirm; M1's final recovery wiring. |
+| 5. Response format | `CC-001: A` or `B`; `CC-002: A` or `B` (plus one line if B). |
+| 6. Placeholder allowed? | No. Implementation continues on 21.3 / enum-as-is meanwhile. |
+| 7. Fits Core Contract v1.1? | A/A = yes, no change. Any B = contract-change proposal (Section 18.1, version bump, migration). |
+| 8. Tests to rerun | `tests/contracts.test.mjs`, `orchestration.test.mjs`, `handoff-a.test.mjs`, M3's Step 9 tests. |
+| Needed by | Before M2 registers Step 2 (CC-001); before M3 starts Step 9 (CC-002). |
+
+## REQ-2 - Approve KB-TEST-v1 fixtures and calibrate T2
+
+| Field | Content |
+|---|---|
+| 1. Requesting module | Member 1 - `KB-TEST-v1` (custodian "M1 with team") |
+| 2. Responsible | **Member 2 (Jessica)** for pay values; all three approve fixtures (KB-TEST authority) |
+| 3. Needed | (a) Approve or correct the draft values for T1-T5 and G4 in `app/kb/KB-TEST-v1.json` (fictional role Marketing Analyst, Charlotte NC, budgets 68k-82k; T3 biased wording; T4 14 days; T5 missing location and budget). (b) A realistic T2 budget range ~20% below the real BLS p50 for the chosen occupation/area. (c) Demo roles/locations if you want different ones (Decision D5, OPEN). |
+| 4. Why / blocked | T2 (E1 + C4) cannot be validated end-to-end without a p50-calibrated budget. T1/T3 "near market" needs a p50 too. Does not block Step 1 or Handoff A. |
+| 5. Response format | A `KB-TEST-v2.json` (new version, change note, `status` = approved) or a table `fixture id -> field values`. |
+| 6. Placeholder allowed? | Yes, already marked `DRAFT_PENDING_TEAM_APPROVAL`; must not be used to pass an acceptance test as approved. |
+| 7. Fits Core Contract v1.1? | Yes (KB data only; field names unchanged). |
+| 8. Tests to rerun | `kb.test.mjs`, `step1.test.mjs` (canonical fixtures), the M2 T2 flow. |
+
+## REQ-3 - Confirm Member 1's implementation defaults
+
+| Field | Content |
+|---|---|
+| 1. Requesting module | Member 1 - Step 1 and persistence conventions |
+| 2. Responsible | **Member 2 and Member 3** (consumers); Member 1 applies the result |
+| 3. Needed | Confirm or correct (details in `docs/decisions.md`): DEC-02 start-date flag `START_DATE_SOON`, raised when < 28 days, past date invalid; DEC-03 return reasons in `missing_fields` + output flags; DEC-06 flag ids `F1..`, statuses `open`/`cleared`; DEC-07 `step_current` pointer table for "current result"; DEC-10 persona usernames equal role ids; DEC-11 shape of `prompt_versions_json`. |
+| 4. Why / blocked | M3's E7 reads the Step 1 flag; M2/M3 write flags and decisions using these conventions. Nothing blocked now; changes after Steps 2-9 exist cost migrations. |
+| 5. Response format | `DEC-xx: confirmed` or `DEC-xx: change to <proposal>` per item. |
+| 6. Placeholder allowed? | n/a (already implemented, behavior documented). |
+| 7. Fits Core Contract v1.1? | Yes (implementation choices inside the contract). Any change to a persisted field shape needs a migration note. |
+| 8. Tests to rerun | `step1.test.mjs`, `persistence.test.mjs`, `orchestration.test.mjs`. |
+
+## Also for the team (no request needed, record the outcome)
+
+- **D1** accountable owner of the master repo/deployment: not yet assigned in writing.
+- **D8** resolved by the kickoff mail: Somya = Member 1, Jessica = Member 2, Fia = Member 3.
+- **D2** (provider key ownership/payment) and **D5** (demo roles/locations) remain OPEN; D2 matters only before live paid calls.

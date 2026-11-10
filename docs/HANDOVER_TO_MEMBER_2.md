@@ -1,6 +1,7 @@
 # Handover: Member 1 -> Member 2 (Handoff A)
 
-**From:** Member 1 (Platform, Entry & Final Integration) **To:** Member 2 (Market, Posting & Sourcing, Steps 2-5)
+**From:** Member 1 / Somya (Platform, Entry & Final Integration) **To:** Member 2 / Jessica (Market, Posting & Sourcing, Steps 2-5). Next: Member 3 / Fia (Steps 6-9). Handoff A target: Thu Nov 12; Handoff B: Mon Nov 16.
+Cross-member requests awaiting your answers: [CROSS_MEMBER_REQUESTS.md](CROSS_MEMBER_REQUESTS.md) (REQ-1 envelope/`closed` state, REQ-2 fixtures/T2 calibration, REQ-3 confirm defaults).
 **Repo:** https://github.com/somya-sharma-drexel/MIS612_Group6 **Branch/tag:** `main` / `handoff-a-candidate` (commit `0e727fc`)
 **Authority:** Master Specification v1.0; Core Contract v1.1 (FROZEN). If anything here conflicts with the spec, the spec wins.
 

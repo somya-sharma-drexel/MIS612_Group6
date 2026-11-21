@@ -6,9 +6,9 @@ import { createApp } from '../server/http/app.mjs';
 process.env.HPG_LOG = 'silent';
 export const PASSWORD = 'correct-horse-9';
 
-export async function makeApp({ password = PASSWORD, overrides = {}, clock } = {}) {
+export async function makeApp({ password = PASSWORD, overrides = {}, clock, blocks } = {}) {
   const config = loadConfig({}, { dbFile: ':memory:', demoPassword: password, ...overrides });
-  const svc = createServices(config, { clock });
+  const svc = createServices(config, { clock, ...(blocks ? { blocks } : {}) });
   const server = createApp(svc);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;

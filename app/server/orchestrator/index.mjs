@@ -6,11 +6,12 @@
 //     validateOutput(output) -> string[]   (empty = valid)
 //     async run(ctx) -> { output, stepStatus?, flags_raised?[{code,message}], sources?[], calculations?[],
 //                         summary?, retrieved?, flags_cleared? (agent attempts to clear -> K2) } }
-// ctx: { run, step, attempt, revision, request, now, kb, validationErrors, webSearchAllowed,
+// ctx: { run, step, attempt, revision (business revision; Steps 3/4 posting revision), request, now, kb, validationErrors, webSearchAllowed,
 //        callModel(partialEnvelope), upstream(step), openFlags(), kill(id, reason, evidence) }
+//        latestResult(step), registeredSources(), calculations()   [read-only views, added by Member 2]
 import {
   assertTransition, buildRequestEnvelope, validateRequestEnvelope, validateResponseEnvelope, utcNow,
-  STEPS, REQUEST_FIELD_NAMES, ESCALATIONS, CONTRACT_VERSION, traceCheck, STEP_MAX,
+  STEPS, REQUEST_FIELD_NAMES, ESCALATIONS, CONTRACT_VERSION, traceCheck, STEP_MAX, RERUN_ON_CHANGE,
 } from '../../contracts/index.mjs';
 import { KillError, OrchestratorError, SchemaError } from './errors.mjs';
 import { costFor, PRICING_VERSION } from './pricing.mjs';
@@ -97,7 +98,18 @@ export class Orchestrator {
 
   accepted(run_id, step) {
     const r = this.store.getCurrentResult(run_id, step);
-    return r && ['passed', 'completed'].includes(r.status) ? r : null;
+    // 'escalated' = the step finished its work but raised a blocking escalation (E5/E6) for Step 9; its output is
+    // still the current accepted output for downstream context (Section 6.3: escalations are carried forward).
+    return r && ['passed', 'completed', 'escalated'].includes(r.status) ? r : null;
+  }
+
+  /**
+   * Business revision (Section 6.3 / 17.3): separate from the technical attempt counter. The posting revision for
+   * Steps 3 and 4 = 1 + number of Step 4 'revise' verdicts so far (Member 2, 3<->4 loop). Other steps stay at 1.
+   */
+  revisionFor(run_id, step) {
+    if (step !== 3 && step !== 4) return 1;
+    return 1 + this.store.listStepResults(run_id, 4).filter((r) => r.status === 'revise').length;
   }
 
   // ---------------------------------------------------------------- one step
@@ -134,18 +146,19 @@ export class Orchestrator {
       const attempt = this.store.nextAttempt(run_id, step);
       const started_at = utcNow(this.clock());
       const usage = { input_tokens: 0, output_tokens: 0, model: null, calls: 0 };
-      const ctx = this.buildCtx(run, step, attempt, def, usage, validationErrors);
+      const revision = this.revisionFor(run_id, step);
+      const ctx = this.buildCtx(run, step, attempt, def, usage, validationErrors, revision);
       try {
         const res = await def.run(ctx);
         const errs = def.validateOutput(res?.output);
         if (errs.length) throw new SchemaError(errs);
-        return this.commitSuccess({ run, step, attempt, def, res, usage, started_at, actor });
+        return this.commitSuccess({ run, step, attempt, revision, def, res, usage, started_at, actor });
       } catch (err) {
-        if (err instanceof KillError) return this.commitKill({ run, step, attempt, def, err, usage, started_at, actor });
+        if (err instanceof KillError) return this.commitKill({ run, step, attempt, revision, def, err, usage, started_at, actor });
         const retryable = err instanceof SchemaError || (err instanceof ProviderError && err.retryable);
         if (err instanceof ProviderError && err.usage) { usage.input_tokens += err.usage.input_tokens ?? 0; usage.output_tokens += err.usage.output_tokens ?? 0; }
         const code = err.code ?? (err instanceof SchemaError ? 'SCHEMA_INVALID' : 'INTERNAL_ERROR');
-        this.commitFailedAttempt({ run, step, attempt, def, code, message: String(err.message), validation: err.errors ?? null, usage, started_at, actor });
+        this.commitFailedAttempt({ run, step, attempt, revision, def, code, message: String(err.message), validation: err.errors ?? null, usage, started_at, actor });
         lastFailure = { code, message: err.message };
         if (!retryable || tries === AUTO_RETRY_LIMIT) break;
         validationErrors = err instanceof SchemaError ? err.errors : [String(err.message)];
@@ -163,17 +176,21 @@ export class Orchestrator {
     throw err;
   }
 
-  buildCtx(run, step, attempt, def, usage, validationErrors) {
+  buildCtx(run, step, attempt, def, usage, validationErrors, revision = 1) {
     const orch = this;
     const cap = this.config.tokenCap;
     return {
-      run, step, attempt, revision: 1,
+      run, step, attempt, revision,
       request: run.request,
       now: this.clock(),
       kb: { get: (id) => this.kb.get(id), has: (id) => this.kb.has(id) },
       validationErrors,
       webSearchAllowed: STEPS[step].web_search === true,
       upstream: (s) => { const r = orch.accepted(run.run_id, s); return r ? structuredClone(r.output) : null; },
+      // Read-only views added for Member 2 (Steps 2-5). Steps still never write persistence directly.
+      latestResult: (s) => { const r = orch.store.getLatestResult(run.run_id, s); return r ? structuredClone({ status: r.status, attempt: r.attempt, revision: r.revision, output: r.output }) : null; },
+      registeredSources: () => orch.store.listSources(run.run_id).map((s) => ({ source_id: s.source_id, url: s.url, domain: s.domain, used_by_step: s.used_by_step })),
+      calculations: () => structuredClone(orch.store.currentCalculations(run.run_id)),
       openFlags: () => orch.store.listFlags(run.run_id).filter((f) => f.status === 'open').map((f) => ({ flag_id: f.flag_id, code: f.code })),
       kill: (id, reason, evidence) => { throw new KillError(id, reason, evidence); },
       async callModel(partial) {
@@ -181,7 +198,7 @@ export class Orchestrator {
         const spent = orch.store.getRun(run.run_id).token_total + usage.input_tokens + usage.output_tokens;
         if (spent >= cap) throw new KillError('K4', `Token cap reached before call (${spent} >= ${cap}).`, { spent, cap });
         const envelope = buildRequestEnvelope({
-          run_id: run.run_id, step, attempt, revision: 1, request: run.request,
+          run_id: run.run_id, step, attempt, revision, request: run.request,
           inputs: {}, kb_refs: def.kbRefs, open_flags: this.openFlags(), open_escalations: [], instruction_version: def.instructionKb, ...partial,
         });
         const envErrs = validateRequestEnvelope(envelope);
@@ -211,11 +228,11 @@ export class Orchestrator {
     return { priced };
   }
 
-  commitSuccess({ run, step, attempt, def, res, usage, started_at, actor }) {
+  commitSuccess({ run, step, attempt, revision = 1, def, res, usage, started_at, actor }) {
     const run_id = run.run_id;
     // K2: an agent may never clear a flag; only an authorized human mechanism can.
     if (Array.isArray(res.flags_cleared) && res.flags_cleared.length) {
-      return this.commitKill({ run, step, attempt, def, usage, started_at, actor,
+      return this.commitKill({ run, step, attempt, revision, def, usage, started_at, actor,
         err: new KillError('K2', 'Agent output attempted to clear/override an open flag without authorization.', { attempted: res.flags_cleared }) });
     }
     return this.store.tx(() => {
@@ -228,21 +245,24 @@ export class Orchestrator {
       if (fails.length) throw new KillError('K1', 'Untraceable number in step output.', { failures: fails });
 
       const stepStatus = res.stepStatus ?? res.output.status ?? 'passed';
-      this.store.insertStepResult({ run_id, step, attempt, revision: 1, status: stepStatus, output: res.output,
+      this.store.insertStepResult({ run_id, step, attempt, revision, status: stepStatus, output: res.output,
         input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, model_id: usage.model, started_at, finished_at: utcNow(this.clock()) });
-      this.store.setCurrent(run_id, step, attempt, 1);
+      this.store.setCurrent(run_id, step, attempt, revision);
       const { priced } = this.usageCommit(run_id, usage);
 
       let runStatus; let current_step = step;
       if (stepStatus === 'returned') runStatus = 'returned';
       else if (step >= STEP_MAX) runStatus = 'completed';
-      else { runStatus = 'running'; current_step = step + 1; }
+      else if (stepStatus === 'revise' && RERUN_ON_CHANGE[step]?.on_revise?.length) {
+        // Step 4 revise -> back to Step 3 with the next posting revision (Section 6.3, 21.10 on_revise).
+        runStatus = 'running'; current_step = RERUN_ON_CHANGE[step].on_revise[0];
+      } else { runStatus = 'running'; current_step = step + 1; }
       assertTransition('running', runStatus);
       this.store.updateRun(run_id, { status: runStatus, current_step });
 
       this.audit.entry({
         run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,
-        retrieved: { kb_files_read: def.kbRefs, request_snapshot: run.request, attempt, sources_registered: srcs.registered, sources_dropped: srcs.dropped, calculations: calcs, pricing: priced ? 'configured' : 'PRICING_UNVERIFIED', ...(res.retrieved ?? {}) },
+        retrieved: { kb_files_read: def.kbRefs, request_snapshot: run.request, attempt, revision, sources_registered: srcs.registered, sources_dropped: srcs.dropped, calculations: calcs, pricing: priced ? 'configured' : 'PRICING_UNVERIFIED', ...(res.retrieved ?? {}) },
         answer_summary: res.summary ?? `Step ${step} ${stepStatus}.`,
         flags_raised: raised.map((f) => f.code),
         next_action: runStatus === 'returned' ? 'return to requester for correction' : runStatus === 'running' ? `await step ${current_step}` : runStatus,
@@ -251,12 +271,12 @@ export class Orchestrator {
     });
   }
 
-  commitKill({ run, step, attempt, def, err, usage, started_at, actor }) {
+  commitKill({ run, step, attempt, revision = 1, def, err, usage, started_at, actor }) {
     const run_id = run.run_id;
     return this.store.tx(() => {
-      this.store.insertStepResult({ run_id, step, attempt, revision: 1, status: 'killed', output: { kill: err.kill_id, reason: err.message, evidence: err.evidence ?? null },
+      this.store.insertStepResult({ run_id, step, attempt, revision, status: 'killed', output: { kill: err.kill_id, reason: err.message, evidence: err.evidence ?? null },
         input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, model_id: usage.model, started_at, finished_at: utcNow(this.clock()) });
-      this.store.setCurrent(run_id, step, attempt, 1);
+      this.store.setCurrent(run_id, step, attempt, revision);
       this.usageCommit(run_id, usage);
       const raised = raiseFlags(this.store, run_id, step, [{ code: err.kill_id, message: err.message }]);
       assertTransition('running', 'killed');
@@ -268,9 +288,9 @@ export class Orchestrator {
     });
   }
 
-  commitFailedAttempt({ run, step, attempt, def, code, message, validation, usage, started_at, actor }) {
+  commitFailedAttempt({ run, step, attempt, revision = 1, def, code, message, validation, usage, started_at, actor }) {
     this.store.tx(() => {
-      this.store.insertStepResult({ run_id: run.run_id, step, attempt, revision: 1, status: 'failed', output: { error_code: code, message, validation },
+      this.store.insertStepResult({ run_id: run.run_id, step, attempt, revision, status: 'failed', output: { error_code: code, message, validation },
         input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, model_id: usage.model, started_at, finished_at: utcNow(this.clock()) });
       this.usageCommit(run.run_id, usage); // billable usage counts even when parsing/validation fails (14A.6)
       this.audit.entry({ run_id: run.run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,

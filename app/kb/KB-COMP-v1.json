@@ -1,0 +1,30 @@
+{
+  "id": "KB-COMP-v1",
+  "version": 1,
+  "name": "Compensation Policy",
+  "custodian": "M2 (Jessica)",
+  "authority": "Compensation Reviewer / team-approved compensation policy (Section 9). DRAFT values pending team approval.",
+  "purpose": "Thresholds and approval rules used by Step 2 (C1-C4, E1-E4), the job-ad fitness policy (14A.5) and the per-run token cap (K4). Code reads these values; agents cannot change them (G5).",
+  "effective_date": "2026-11-21",
+  "change_note": "Initial release by Member 2. Escalation thresholds mirror the frozen E1-E4 triggers (Section 21.7); recency windows mirror SF-2 (Section 10).",
+  "content": {
+    "status": "DRAFT_PENDING_TEAM_APPROVAL",
+    "escalation_thresholds": {
+      "E1_budget_gap_below_pct": -10,
+      "E2_budget_gap_above_pct": 10,
+      "E3_disagreement_pct": 15,
+      "E4_min_qualifying_job_ads": 3
+    },
+    "job_ads": {
+      "max_age_days": 90,
+      "allow_undated_with_open_evidence": true,
+      "undated_rule": "An undated posting qualifies only if it is a specific posting with a pay range AND the agent reports explicit open-at-retrieval evidence (14A.5).",
+      "midpoint_rule": "midpoint = (min + max) / 2 for each qualifying ad; C1 = median of qualifying midpoints (C1, Section 21.6).",
+      "pay_unit": "annual base pay in USD; hourly ads are excluded unless the agent converts them and states the conversion in notes (excluded in this baseline)."
+    },
+    "source_recency_days": 365,
+    "area_fallback_order": ["metro", "state", "national"],
+    "pay_range_policy": "Every posting shows the approved pay range (Step 3 locks it to the request budget unless a Step 9 compensation decision changes it).",
+    "token_cap_per_run": 500000
+  }
+}

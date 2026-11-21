@@ -7,6 +7,8 @@ import { validateRequest } from '../server/steps/step1/validate.mjs';
 import { loadKb } from '../server/kb/loader.mjs';
 import { listFixtures } from '../server/kb/fixtures.mjs';
 import { APP_ROOT } from '../server/config/index.mjs';
+// BASELINE NOTE (Member 2): tests that verify the bare Handoff A foundation (or plug in a fake later step) boot
+// only the Member 1 block via makeApp({ blocks: ['M1'] }); Steps 2-5 are covered in tests/m2-steps.test.mjs.
 
 const kb = loadKb(path.join(APP_ROOT, 'kb'));
 const kbReq = kb.get('KB-REQ-v1');
@@ -85,7 +87,7 @@ test('canonical fixtures T1-T5 produce the Step 1 outcome stated in KB-TEST-v1 (
 });
 
 test('end-to-end: T1 passes, T4 raises START_DATE_SOON in the flag register, T5 is returned and Step 2 never runs', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const cookie = await app.login('hiring_manager');
     const fx = Object.fromEntries((await app.api('GET', '/api/fixtures', { cookie })).body.fixtures.map((f) => [f.id, f]));
@@ -156,7 +158,7 @@ test('bad bodies are rejected without creating a run', async () => {
 });
 
 test('Step 1 does not invoke or simulate Step 2 (no step-2 handler, mock responder or result exists)', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     assert.equal(app.orchestrator.hasStep(2), false);
     assert.equal(app.providers.mock.hasResponder(2), false);

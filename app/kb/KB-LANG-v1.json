@@ -1,0 +1,48 @@
+{
+  "id": "KB-LANG-v1",
+  "version": 1,
+  "name": "Language Starter List",
+  "custodian": "M2 (Jessica)",
+  "authority": "Compliance Reviewer (Section 9). DRAFT pending Compliance Reviewer approval.",
+  "purpose": "Minimum deterministic word/phrase scan run by code in Step 4 before the agent review. It is a starter list and is NOT treated as complete; the Step 4 agent may add further fixes with cited sources.",
+  "effective_date": "2026-11-21",
+  "change_note": "Initial release by Member 2. Whole-word, case-insensitive matching.",
+  "content": {
+    "status": "DRAFT_PENDING_TEAM_APPROVAL",
+    "categories": [
+      { "category": "age", "issue": "Age-coded wording can discourage older applicants.",
+        "terms": [
+          { "phrase": "digital native", "suggestion": "comfortable with digital tools" },
+          { "phrase": "young", "suggestion": "remove; describe the work instead" },
+          { "phrase": "youthful", "suggestion": "remove; describe the work instead" },
+          { "phrase": "recent graduate", "suggestion": "early-career candidates welcome (or state the actual experience range)" },
+          { "phrase": "recent grad", "suggestion": "early-career candidates welcome (or state the actual experience range)" },
+          { "phrase": "high-energy", "suggestion": "motivated" },
+          { "phrase": "energetic", "suggestion": "motivated" },
+          { "phrase": "overqualified", "suggestion": "remove" }
+        ] },
+      { "category": "gender", "issue": "Gender-coded wording can discourage applicants of other genders.",
+        "terms": [
+          { "phrase": "guy", "suggestion": "person" },
+          { "phrase": "guys", "suggestion": "team" },
+          { "phrase": "salesman", "suggestion": "salesperson" },
+          { "phrase": "manpower", "suggestion": "staffing" },
+          { "phrase": "he or she", "suggestion": "they" },
+          { "phrase": "chairman", "suggestion": "chair" },
+          { "phrase": "rockstar", "suggestion": "skilled" },
+          { "phrase": "ninja", "suggestion": "expert" }
+        ] },
+      { "category": "disability", "issue": "Physical requirements that are not essential can exclude people with disabilities.",
+        "terms": [
+          { "phrase": "able-bodied", "suggestion": "state only essential physical requirements, with reasonable accommodation" },
+          { "phrase": "must be able to stand", "suggestion": "state the essential function and note reasonable accommodation" }
+        ] },
+      { "category": "culture_fit", "issue": "Vague 'fit' language can mask bias.",
+        "terms": [
+          { "phrase": "culture fit", "suggestion": "describe the team's working style and values" },
+          { "phrase": "fit our team culture", "suggestion": "describe the team's working style and values" }
+        ] }
+    ],
+    "eeo_required_phrase": "equal opportunity employer"
+  }
+}

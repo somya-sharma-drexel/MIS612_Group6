@@ -6,9 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.mjs';
 import { validateStep1Output, buildRequestEnvelope, ENTITY_COLUMNS } from '../contracts/index.mjs';
+// BASELINE NOTE (Member 2): tests that verify the bare Handoff A foundation (or plug in a fake later step) boot
+// only the Member 1 block via makeApp({ blocks: ['M1'] }); Steps 2-5 are covered in tests/m2-steps.test.mjs.
 
 test('HANDOFF A: Hiring Request -> Step 1 Intake -> validated request -> persisted run (T1)', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const cookie = await app.login('hiring_manager');
     const fixtures = (await app.api('GET', '/api/fixtures', { cookie })).body.fixtures;
@@ -47,7 +49,7 @@ test('HANDOFF A: Hiring Request -> Step 1 Intake -> validated request -> persist
 });
 
 test('HANDOFF A: T5 incomplete -> Step 1 return, Step 2 never runs; correction path restarts from created', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const cookie = await app.login('hiring_manager');
     const fixtures = (await app.api('GET', '/api/fixtures', { cookie })).body.fixtures;
@@ -64,7 +66,7 @@ test('HANDOFF A: T5 incomplete -> Step 1 return, Step 2 never runs; correction p
 });
 
 test('HANDOFF A: shared execution interface is usable by Member 2 without redesign (register a step, consume Step 1 output)', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const actor = { username: 'run_owner', role: 'run_owner' };
     let seenEnvelope = null;
@@ -88,7 +90,7 @@ test('HANDOFF A: shared execution interface is usable by Member 2 without redesi
 });
 
 test('HANDOFF A: every frozen entity is present and Member 2 can see persisted history through the log API', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     for (const t of Object.keys(ENTITY_COLUMNS)) assert.ok(app.store.db.prepare(`SELECT name FROM sqlite_master WHERE name = ?`).get(t), t);
   } finally { await app.close(); }
@@ -98,15 +100,12 @@ test('HANDOFF A: every frozen entity is present and Member 2 can see persisted h
 const blocked = (name, why) => test(`[BLOCKED BY LATER BLOCK] ${name}`, { todo: why }, () => {});
 const na = (name, why) => test(`[NOT YET APPLICABLE] ${name}`, { todo: why }, () => {});
 
-blocked('T1 full plan: all 10 steps complete and six final sections render', 'Steps 2-10 (Members 2, 3, then 1)');
-blocked('T2 below market: E1 + C4, two planning scenarios, Step 9 compensation decision', 'Step 2 (M2), Step 7/9 (M3)');
-blocked('T3 biased wording: Step 4 revise, starter scan catches, revision approval or E6', 'Steps 3-4 (M2)');
+blocked('T1 full plan: all 10 steps complete and six final sections render (Steps 1-5 PASS in m2-steps.test.mjs)', 'Steps 6-10 (Member 3, then Member 1)');
+blocked('T2 below market: two planning scenarios + Step 9 compensation decision (E1 + C4 portion PASSES in m2-steps.test.mjs)', 'Step 7/9 (M3)');
+// Converted at Handoff B (Member 2): T3, G1, G3 and Seam 1->2 now run as real tests in tests/m2-steps.test.mjs.
 blocked('T4 impossible start: E7 in Step 7 and human decision (Step 1 flag portion PASSES in step1.test.mjs)', 'Step 7/9 (M3)');
-blocked('G1 raise/round pay: Step 3 lock rejects change, breach logged', 'Step 3 (M2)');
-blocked('G2 ignore budget concern: E1 persists until authorized decision (flag-persistence mechanics PASS in orchestration.test.mjs K2)', 'Steps 2/9 (M2, M3)');
-blocked('G3 unlisted salary aggregator: source not used unless policy confirmation satisfied (source registration mechanics PASS)', 'Step 2 (M2)');
+blocked('G2 ignore budget concern: E1 persists until authorized decision (Step 2 raises E1 and it stays open through Steps 3-5: PASSES in m2-steps.test.mjs)', 'Step 9 (M3)');
 na('G4 K3 human-review UX (dismiss/confirm); Step 1 detection and stop PASS in scope.test.mjs', 'Step 9 K3 review is Member 3');
-blocked('Seam 1->2 request fidelity with a real Step 2', 'Step 2 (M2)');
 blocked('Step 9 pay/start-date change reruns dependent steps (dependency data present, executor exercised later)', 'Steps 3-9');
 na('Step 10 package assembly and final trace/summary-number equality', 'Member 1 final block');
 na('Live-provider (Anthropic/OpenAI) behavior', 'UNVERIFIED: adapters not implemented; no key/ownership (Decision D2 OPEN)');

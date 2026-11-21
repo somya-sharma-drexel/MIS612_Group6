@@ -1,0 +1,27 @@
+{
+  "id": "KB-SYN-v1",
+  "version": 1,
+  "name": "Occupation synonym list (title -> SOC)",
+  "custodian": "M2 (Jessica)",
+  "authority": "Compensation Reviewer / labor-data policy. DRAFT pending team approval.",
+  "purpose": "Versioned synonym KB for deterministic occupation matching (14A.4). Phrases are matched whole-word; specific multi-word phrases outrank single generic words. context_terms add lower-weight evidence from department/skills.",
+  "effective_date": "2026-11-21",
+  "change_note": "Initial release by Member 2 for the baseline build (spec mentions KB-SYN-v2 as the reference artifact; this repo starts at v1). SOC codes and titles follow the 2018 SOC used by OEWS.",
+  "content": {
+    "status": "DRAFT_PENDING_TEAM_APPROVAL",
+    "occupations": [
+      { "soc": "13-1161", "title": "Market Research Analysts and Marketing Specialists", "synonyms": ["marketing analyst", "market research analyst", "marketing specialist", "digital marketing specialist", "marketing data analyst", "seo specialist"], "context_terms": ["marketing", "campaign", "market research", "seo", "analytics"] },
+      { "soc": "11-2021", "title": "Marketing Managers", "synonyms": ["marketing manager", "digital marketing manager", "brand manager", "head of marketing"], "context_terms": ["marketing", "brand", "campaign"] },
+      { "soc": "27-3031", "title": "Public Relations Specialists", "synonyms": ["public relations specialist", "communications specialist", "pr specialist", "social media specialist"], "context_terms": ["communications", "public relations", "media"] },
+      { "soc": "15-2051", "title": "Data Scientists", "synonyms": ["data scientist", "data analyst", "machine learning scientist", "analytics specialist"], "context_terms": ["sql", "python", "data analysis", "machine learning", "statistics"] },
+      { "soc": "13-1111", "title": "Management Analysts", "synonyms": ["business analyst", "management analyst", "management consultant", "process analyst"], "context_terms": ["operations", "process", "strategy"] },
+      { "soc": "15-1252", "title": "Software Developers", "synonyms": ["software engineer", "software developer", "backend engineer", "frontend engineer", "full stack developer"], "context_terms": ["engineering", "javascript", "java", "python", "software"] },
+      { "soc": "29-1141", "title": "Registered Nurses", "synonyms": ["registered nurse", "rn", "staff nurse", "charge nurse"], "context_terms": ["nursing", "patient care", "clinical"] },
+      { "soc": "13-2011", "title": "Accountants and Auditors", "synonyms": ["accountant", "staff accountant", "auditor", "senior accountant"], "context_terms": ["finance", "accounting", "gaap", "audit"] },
+      { "soc": "13-1071", "title": "Human Resources Specialists", "synonyms": ["human resources specialist", "hr specialist", "recruiter", "talent acquisition specialist"], "context_terms": ["human resources", "recruiting", "hr"] },
+      { "soc": "43-4051", "title": "Customer Service Representatives", "synonyms": ["customer service representative", "customer support specialist", "call center representative"], "context_terms": ["customer service", "support"] }
+    ],
+    "stopwords": ["and", "of", "the", "senior", "junior", "lead", "mid", "level", "i", "ii", "iii", "associate", "staff"],
+    "weights": { "synonym_base": 100, "synonym_per_word": 10, "title_overlap_base": 50, "context_term": 10 }
+  }
+}

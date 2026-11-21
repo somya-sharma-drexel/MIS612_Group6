@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp, validRequest } from './helpers.mjs';
 import { ProviderError } from '../server/providers/errors.mjs';
+// BASELINE NOTE (Member 2): tests that verify the bare Handoff A foundation (or plug in a fake later step) boot
+// only the Member 1 block via makeApp({ blocks: ['M1'] }); Steps 2-5 are covered in tests/m2-steps.test.mjs.
 
 const submit = (app, cookie, body = { request: validRequest() }, headers = {}) => app.api('POST', '/api/runs', { cookie, body, headers });
 
@@ -165,7 +167,7 @@ test('K4: per-run token cap guard stops before a call, run killed, usage recorde
 });
 
 test('K2: an agent attempting to clear a flag kills the run and the flag stays open', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const actor = { username: 'run_owner', role: 'run_owner' };
     app.orchestrator.registerStep({
@@ -183,7 +185,7 @@ test('K2: an agent attempting to clear a flag kills the run and the flag stays o
 });
 
 test('K1: a numeric object with an unresolved ref kills the run and rolls back the step commit', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const actor = { username: 'run_owner', role: 'run_owner' };
     app.orchestrator.registerStep({
@@ -202,7 +204,7 @@ test('K1: a numeric object with an unresolved ref kills the run and rolls back t
 });
 
 test('shared wrapper: a later member step plugs in, uses upstream accepted output, registers sources/calculations/flags atomically', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const actor = { username: 'run_owner', role: 'run_owner' };
     app.orchestrator.registerStep({
@@ -245,7 +247,7 @@ test('token/cost totals equal the sum of persisted step usage; mock cost is zero
 });
 
 test('prompt/KB versions and app/contract versions are stored on the run', async () => {
-  const app = await makeApp();
+  const app = await makeApp({ blocks: ['M1'] });
   try {
     const cookie = await app.login('hiring_manager');
     const r = await submit(app, cookie);

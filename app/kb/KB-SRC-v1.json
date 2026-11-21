@@ -1,0 +1,22 @@
+{
+  "id": "KB-SRC-v1",
+  "version": 1,
+  "name": "Approved Source List",
+  "custodian": "M2 (Jessica)",
+  "authority": "Team-approved source policy; the Compliance Reviewer approves the compliance-source categories (Section 9). DRAFT pending team approval.",
+  "purpose": "Domains grouped by purpose for the source-fitness checks SF-1..SF-4 (Section 10, 14A.5). Code matches the registrable domain (subdomains of a listed domain also match).",
+  "effective_date": "2026-11-21",
+  "change_note": "Initial release by Member 2. Salary aggregators (e.g. salary.com, payscale.com) are intentionally NOT listed: they pass only through the second-listed-source confirmation rule (G3).",
+  "content": {
+    "status": "DRAFT_PENDING_TEAM_APPROVAL",
+    "kinds": {
+      "salary": { "domains": ["bls.gov"], "recency_days": 365, "location_test": true },
+      "job_ad": { "domains": ["indeed.com", "linkedin.com", "ziprecruiter.com", "glassdoor.com", "monster.com", "dice.com", "builtin.com", "usajobs.gov"], "recency_days": 90, "location_test": true },
+      "compliance": { "domains": ["dol.gov", "eeoc.gov"], "official_suffixes": [".gov"], "recency_days": 365, "location_test": "jurisdictional" },
+      "sourcing": { "domains": ["linkedin.com", "indeed.com", "ziprecruiter.com", "joinhandshake.com", "shrm.org", "ama.org"], "recency_days": 365, "location_test": false, "undated_passes": false },
+      "cost": { "domains": ["shrm.org", "bls.gov"], "recency_days": 365, "location_test": false, "undated_passes": true }
+    },
+    "confirmation_rule": "An unlisted domain passes SF-1 only when the same figure is confirmed by a passing source from a listed domain (difference <= 1%).",
+    "never_use": ["model memory as a substitute for a failing source"]
+  }
+}

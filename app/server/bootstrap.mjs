@@ -7,9 +7,21 @@ import { createLogger, createAuditLog } from './logging/index.mjs';
 import { Orchestrator } from './orchestrator/index.mjs';
 import { createAuth } from './auth/index.mjs';
 import { collectSecrets } from './config/index.mjs';
+import path from 'node:path';
 import { createStep1, step1MockResponder } from './steps/step1/index.mjs';
+import { loadLaborData } from './steps/step2/labor.mjs';
+import { createStep2 } from './steps/step2/index.mjs';
+import { step2MockResponder } from './steps/step2/mock.mjs';
+import { createStep3 } from './steps/step3/index.mjs';
+import { step3MockResponder } from './steps/step3/mock.mjs';
+import { createStep4 } from './steps/step4/index.mjs';
+import { step4MockResponder } from './steps/step4/mock.mjs';
+import { createStep5 } from './steps/step5/index.mjs';
+import { step5MockResponder } from './steps/step5/mock.mjs';
 
-export function createServices(config, { clock } = {}) {
+// `blocks` selects which member blocks register their steps (default: every block built so far). Platform tests
+// that exercise the bare Handoff A foundation with fake later steps pass blocks: ['M1'].
+export function createServices(config, { clock, blocks = ['M1', 'M2'] } = {}) {
   const store = new Store(config.dbFile);
   const kb = loadKb(config.kbDir);
   const providers = createProviders(config);
@@ -21,7 +33,20 @@ export function createServices(config, { clock } = {}) {
   // ---- Member 1 block: Step 1 only ----
   providers.mock.registerResponder(1, step1MockResponder(kb));
   orchestrator.registerStep(createStep1());
-  // Members 2/3: register Steps 2-9 here (see docs/member-notes.md). Member 1 (final block): Step 10.
 
-  return { config, store, kb, providers, logger, audit, orchestrator, auth };
+  // ---- Member 2 block: Steps 2-5 (Market, Posting & Sourcing) ----
+  const labor = loadLaborData(kb, { oewsDbFile: config.oewsDbFile ?? path.join(config.dataDir, 'oews.db') });
+  if (blocks.includes('M2')) {
+    providers.mock.registerResponder(2, step2MockResponder());
+    orchestrator.registerStep(createStep2({ labor }));
+    providers.mock.registerResponder(3, step3MockResponder());
+    orchestrator.registerStep(createStep3());
+    providers.mock.registerResponder(4, step4MockResponder());
+    orchestrator.registerStep(createStep4());
+    providers.mock.registerResponder(5, step5MockResponder());
+    orchestrator.registerStep(createStep5());
+  }
+  // Member 3: register Steps 6-9 here (see docs/member-notes.md). Member 1 (final block): Step 10.
+
+  return { config, store, kb, providers, logger, audit, orchestrator, auth, labor };
 }

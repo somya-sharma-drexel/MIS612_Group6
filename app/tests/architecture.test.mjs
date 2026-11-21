@@ -75,6 +75,7 @@ test('no tracked file is a database, env file, key, log, or contains key-shaped 
   }
 });
 
-test('Step 2-10 scope is not implemented: no step module beyond step1 exists in server/steps', () => {
-  assert.deepEqual(fs.readdirSync(path.join(APP_ROOT, 'server/steps')), ['step1']);
+test('Step scope: Member 1 (step1) and Member 2 (steps 2-5 + m2common) modules exist; Steps 6-10 are not implemented yet', () => {
+  // Updated by Member 2 at Handoff B. Steps 6-9 belong to Member 3, Step 10 to Member 1's final block.
+  assert.deepEqual(fs.readdirSync(path.join(APP_ROOT, 'server/steps')).sort(), ['m2common', 'step1', 'step2', 'step3', 'step4', 'step5']);
 });

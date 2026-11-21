@@ -296,13 +296,16 @@ async function viewRun(id) {
       run.status === 'running' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/next`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice(x.body?.error?.code === 'STEP_NOT_IMPLEMENTED' ? 'info' : 'bad', errText(x))); else viewRun(id); } }, `Run step ${run.current_step}`) : null),
     msg);
   const banners = [];
-  if (run.status === 'returned') {
+  if (run.status === 'returned' && steps[1]?.current?.status === 'returned') {
+    banners.push(notice('warn', h('strong', {}, 'Step 2 returned this request: no occupation could be matched to the title. '), steps[1].current.output.notes));
+  } else if (run.status === 'returned') {
     const out = steps[0].current?.output;
     banners.push(notice('warn', h('strong', {}, 'Step 1 returned this request. Step 2 did not run.'), h('ul', {}, (out?.flags ?? []).map((f) => h('li', {}, f.message)))));
   }
   if (run.status === 'killed') banners.push(notice('bad', h('strong', {}, 'Run stopped. '), KILL_TEXT[(run.kill_reason ?? '').slice(0, 2)] ?? run.kill_reason, h('div', { class: 'muted' }, run.kill_reason)));
   if (run.status === 'failed') banners.push(notice('bad', 'A step failed after automatic retries. The run is saved; you can retry the failed step.'));
-  if (run.status === 'running' && run.current_step === 2) banners.push(notice('info', 'Step 1 passed and the validated request is saved. Steps 2 to 10 are not part of this build yet, so the run waits here.'));
+  const next = steps.find((x) => x.step === run.current_step);
+  if (run.status === 'running' && next && !next.implemented) banners.push(notice('info', `Steps 1 to ${run.current_step - 1} are done and saved. Step ${run.current_step} onward is not part of this build yet, so the run waits here.`));
   const open = flags.filter((f) => f.status === 'open');
   const cards = h('ol', { class: 'steps' }, steps.map((s) => h('li', { class: 'step card' }, h('div', { class: 'num', 'aria-hidden': 'true' }, s.step),
     h('div', {}, h('div', { class: 'row' }, h('h3', {}, s.name), badge(s.status), !s.implemented ? h('span', { class: 'muted' }, 'not part of this build yet') : null),
@@ -318,9 +321,38 @@ function stepBody(s) {
     else if (o.kill) kids.push(h('p', {}, `Stopped (${o.kill}).`));
     for (const f of o.flags ?? []) if (o.status === 'passed') kids.push(h('p', { class: 'notice warn' }, `${f.code}: ${f.message}`));
   }
+  if (o && !o.kill && !o.error_code && M2_VIEW[s.step]) kids.push(...M2_VIEW[s.step](o, s.current));
   kids.push(h('p', { class: 'muted' }, `Attempts: ${s.attempts}. Tokens in/out: ${s.current.input_tokens}/${s.current.output_tokens}. Model: ${s.current.model_id ?? 'n/a'}.`));
   return h('div', {}, kids);
 }
+
+// ---- Member 2: readable summaries for Steps 2-5 (the JSON stays available under "Details") ----
+const usd = (n) => (typeof n === 'number' ? `$${Math.round(n).toLocaleString('en-US')}` : 'n/a');
+const nv = (x) => (x && typeof x === 'object' ? x.value : x);
+const refTag = (x) => (x && x.ref ? h('span', { class: 'muted' }, ` [${x.ref}]`) : null);
+const M2_VIEW = {
+  2: (o) => o.soc_code === null ? [h('p', {}, o.notes)] : [
+    h('p', {}, h('strong', {}, `Occupation ${o.soc_code}`), ` in ${o.area.name} (${o.area.level} figures).`),
+    h('p', {}, 'BLS annual pay: 25th ', usd(nv(o.bls.p25)), ' / median ', h('strong', {}, usd(nv(o.bls.p50))), refTag(o.bls.p50), ' / 75th ', usd(nv(o.bls.p75)), h('span', { class: 'muted' }, ` (${o.bls.table_date})`)),
+    o.job_ads.length ? h('details', {}, h('summary', {}, `${o.job_ads.length} qualifying job ad(s)`), h('ul', {}, o.job_ads.map((a) => h('li', {}, `${a.title} - ${a.location} - ${usd(nv(a.min))} to ${usd(nv(a.max))} `, refTag(a.min))))) : h('p', { class: 'notice warn' }, 'No qualifying job ads.'),
+    h('p', { class: 'muted' }, o.notes)],
+  3: (o, cur) => [
+    h('p', {}, h('strong', {}, o.title), ` - ${o.location} (${o.work_mode}) - ${usd(nv(o.pay_range.min))} to ${usd(nv(o.pay_range.max))}`, h('span', { class: 'muted' }, ` (posting revision ${cur.revision})`)),
+    h('p', {}, o.summary),
+    h('ul', {}, o.responsibilities.map((r) => h('li', {}, r))),
+    h('p', {}, h('strong', {}, 'Required: '), o.required.join(', '), o.preferred.length ? h('span', {}, h('strong', {}, ' Preferred: '), o.preferred.join(', ')) : null),
+    h('p', { class: 'muted' }, o.eeo_statement),
+    ...o.questions_for_humans.map((q) => h('p', { class: 'notice warn' }, `Question for a human: ${q}`))],
+  4: (o, cur) => [
+    h('p', {}, h('strong', {}, o.verdict === 'approve' ? 'Approved' : 'Revise'), ` (review of posting revision ${cur.revision}).`),
+    o.fixes.length ? h('ul', {}, o.fixes.map((f) => h('li', {}, `"${f.text_span}": ${f.issue} Suggestion: ${f.suggestion} `, h('span', { class: 'muted' }, `[${f.source_ref}]`)))) : null,
+    h('p', {}, h('strong', {}, `Pay rule (${o.pay_rule.location}): `), o.pay_rule.applies === null ? 'not clearly answered by an official source' : o.pay_rule.applies ? 'applies' : 'does not apply', ` - ${o.pay_rule.requirement}`),
+    ...o.escalations.map((e) => h('p', { class: 'notice warn' }, `${e.code}: ${e.message}`))],
+  5: (o) => [
+    h('ul', {}, o.channels.map((c) => h('li', {}, h('strong', {}, c.name), ` (${c.type}) - ${c.rationale} `, h('span', { class: 'muted' }, `[${c.fee_ref}]`)))),
+    h('p', {}, `Expected applicants: ${nv(o.expected_applicants.low)} to ${nv(o.expected_applicants.high)}. `, h('span', { class: 'muted' }, o.expected_applicants.basis)),
+    h('p', {}, o.pay_effect_note)],
+};
 
 // ---------------------------------------------------------------- log + cost, past runs, KB
 const table = (cols, rows) => h('table', {}, h('thead', {}, h('tr', {}, cols.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c ?? ''))))));

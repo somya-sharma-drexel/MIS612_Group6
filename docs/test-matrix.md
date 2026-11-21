@@ -19,3 +19,18 @@ Vocabulary: **PASS** (executed, green) / **FAIL** / **BLOCKED BY LATER BLOCK** (
 | T1 full plan / T2 / T3 / T4 E7 / G1 / G2 end-to-end / G3 / seams 1->2 onwards / rerun executor | BLOCKED BY LATER BLOCK | `handoff-a.test.mjs` (todo) |
 | G4 K3 human-review UX; Step 10 assembly | NOT YET APPLICABLE | `handoff-a.test.mjs` (todo) |
 | Live provider (Anthropic/OpenAI), real-browser print/accessibility technology, remote deployment gating over a real network | NOT VERIFIED (UNVERIFIED per 14A.8) | - |
+
+## Update at Handoff B (Member 2)
+
+Run: `cd app && npm test` -> tests 111 | pass 103 | fail 0 | todo 8.
+
+| Area | Status | Where |
+|---|---|---|
+| C1-C5 math, source fitness SF-1..4, occupation match | PASS | `m2-steps.test.mjs` |
+| T1 Steps 1-5 (E5 only in Mock) | PASS | `m2-steps.test.mjs` |
+| T2 E1 from C4 (calibrated, KB-TEST-v2) | PASS | `m2-steps.test.mjs` |
+| T3 3<->4 loop, E6 at third failed review | PASS | `m2-steps.test.mjs` |
+| G1 locked pay, G3 aggregator rejected, E4, E5, bad SOC, TITLE_NOT_MATCHED, Step 5 rejects | PASS | `m2-steps.test.mjs` |
+| Seam 1->2, G2 groundwork (flag persists), real BLS snapshot values | PASS | `m2-steps.test.mjs` |
+| T1 full 10-step plan, T4-E7, G2 end-to-end, rerun executor, G4 UX, Step 10 | BLOCKED BY LATER BLOCK | `handoff-a.test.mjs` (todo) |
+| Real search/compliance adapters, live BLS API (C3 live) | NOT VERIFIED (14A.8) | - |

@@ -23,7 +23,7 @@ test('artifacts are deep-frozen; the loader exposes no write API', () => {
   assert.throws(() => { req.content.fields[0].name = 'x'; }, TypeError);
   assert.throws(() => { kb.get = null; }, TypeError);
   assert.equal(req.content.start_soon_threshold_days, 28);
-  assert.deepEqual(kb.ids(), ['KB-AGT-01-v1', 'KB-AGT-02-v1', 'KB-AGT-03-v1', 'KB-AGT-04-v1', 'KB-AGT-05-v1', 'KB-BLS-v1', 'KB-COMP-v1', 'KB-COST-v1', 'KB-LANG-v1', 'KB-REQ-v1', 'KB-SRC-v1', 'KB-SYN-v1', 'KB-TEST-v1']);
+  assert.deepEqual(kb.ids(), ['KB-AGT-01-v1', 'KB-AGT-02-v1', 'KB-AGT-03-v1', 'KB-AGT-04-v1', 'KB-AGT-05-v1', 'KB-BLS-v1', 'KB-BLS-v2', 'KB-COMP-v1', 'KB-COST-v1', 'KB-LANG-v1', 'KB-REQ-v1', 'KB-SRC-v1', 'KB-SYN-v1', 'KB-TEST-v1', 'KB-TEST-v2']);
   assert.throws(() => kb.get('KB-NOPE-v1'), (e) => e.code === 'KB_NOT_FOUND');
 });
 
@@ -52,7 +52,7 @@ test('KB viewer API: id, version, custodian, effective date; requires sign-in', 
     assert.equal((await app.api('GET', '/api/kb')).status, 401);
     const cookie = await app.login('viewer');
     const list = (await app.api('GET', '/api/kb', { cookie })).body.artifacts;
-    assert.deepEqual(list.map((a) => a.id), ['KB-AGT-01-v1', 'KB-AGT-02-v1', 'KB-AGT-03-v1', 'KB-AGT-04-v1', 'KB-AGT-05-v1', 'KB-BLS-v1', 'KB-COMP-v1', 'KB-COST-v1', 'KB-LANG-v1', 'KB-REQ-v1', 'KB-SRC-v1', 'KB-SYN-v1', 'KB-TEST-v1']);
+    assert.deepEqual(list.map((a) => a.id), ['KB-AGT-01-v1', 'KB-AGT-02-v1', 'KB-AGT-03-v1', 'KB-AGT-04-v1', 'KB-AGT-05-v1', 'KB-BLS-v1', 'KB-BLS-v2', 'KB-COMP-v1', 'KB-COST-v1', 'KB-LANG-v1', 'KB-REQ-v1', 'KB-SRC-v1', 'KB-SYN-v1', 'KB-TEST-v1', 'KB-TEST-v2']);
     for (const a of list) { assert.ok(a.version && a.custodian && a.effective_date); }
     assert.equal((await app.api('GET', '/api/kb/KB-NOPE-v1', { cookie })).status, 404);
   } finally { await app.close(); }
@@ -78,4 +78,5 @@ test('canonical fixtures: T1-T5 and G1-G5 present with dates relative to load da
   assert.equal(fx.find((f) => f.id === 'T1').request.requested_start_date, '2027-01-25', '11 weeks away (10+)');
   assert.ok(!('location' in fx.find((f) => f.id === 'T5').request) && !('budget_min' in fx.find((f) => f.id === 'T5').request) && !('budget_max' in fx.find((f) => f.id === 'T5').request));
   assert.equal(kb.get('KB-TEST-v1').content.status, 'DRAFT_PENDING_TEAM_APPROVAL');
+  assert.equal(kb.get('KB-TEST-v2').content.status, 'DRAFT_PENDING_TEAM_APPROVAL');
 });

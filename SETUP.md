@@ -50,10 +50,14 @@ Reset local state by stopping the server and deleting `app/data/hpg.db*`.
 
 ## 5. BLS OEWS dataset (Member 2)
 
-The OEWS May 2025 `AllData.xlsx` and the generated `app/data/oews.db` are **local runtime data, not source code**.
-They are gitignored (`*.xlsx`, `*.zip`, `*.db`). Each machine runs the import utility once (Member 2 delivers it under
-`app/tools/`) which writes `app/data/oews.db` and the KB-BLS-v2 manifest (input hash + release info). Do not commit the dataset,
-the database, or a zipped copy. Handoff A contains no OEWS code.
+The app works out of the box: `app/kb/KB-BLS-v1.json` is a committed snapshot of the real BLS OEWS May 2025 figures for the
+KB-SYN occupations in every area. For every occupation, install the full dataset (optional, local only):
+
+1. Download bls.gov/oes/tables.htm -> **May 2025 -> All data (XLSX)** (`oesm25all.zip`, about 80 MB).
+2. `cd app && node tools/import-oews.mjs path/to/oesm25all.zip` (the unzipped `all_data_M_2025.xlsx` also works).
+3. Check the printed SHA-256 equals `source_sha256` in `kb/KB-BLS-v2.json`. The app then reads `app/data/oews.db` automatically.
+
+The `.xlsx`, `.zip` and `oews.db` are gitignored. Never commit them.
 
 ## 6. Git workflow for the sequential M1 -> M2 -> M3 -> M1 build
 

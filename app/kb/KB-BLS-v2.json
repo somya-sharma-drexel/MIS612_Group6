@@ -1,0 +1,19 @@
+{
+  "id": "KB-BLS-v2",
+  "version": 2,
+  "name": "BLS OEWS Dataset Manifest (May 2025)",
+  "custodian": "M2 (Jessica)",
+  "authority": "U.S. Bureau of Labor Statistics, OEWS May 2025 (official public statistics).",
+  "effective_date": "2026-11-21",
+  "purpose": "Tells Step 2 to read the full local OEWS dataset (app/data/oews.db, built by tools/import-oews.mjs) instead of the KB-BLS-v1 snapshot. The database itself is never committed.",
+  "change_note": "v2 adds dataset-first mode; KB-BLS-v1 stays as the fallback snapshot. Rebuild the database with: node tools/import-oews.mjs all_data_M_2025.xlsx and confirm the printed SHA-256 matches source_sha256.",
+  "content": {
+    "release": "BLS OEWS May 2025",
+    "url": "https://www.bls.gov/oes/tables.htm",
+    "reference_period": "May 2025",
+    "source_file": "all_data_M_2025.xlsx",
+    "source_sha256": "bf8e6ff5072a5b37e053d1d47220a73164168d2ed2a5fd22336abfd4761fa429",
+    "database": "app/data/oews.db",
+    "import_tool": "tools/import-oews.mjs"
+  }
+}

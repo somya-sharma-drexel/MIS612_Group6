@@ -48,3 +48,9 @@ Requesting module: **Member 1 (Somya) - Handoff A platform/Step 1**. Responses m
 - **D1** accountable owner of the master repo/deployment: not yet assigned in writing.
 - **D8** resolved by the kickoff mail: Somya = Member 1, Jessica = Member 2, Fia = Member 3.
 - **D2** (provider key ownership/payment) and **D5** (demo roles/locations) remain OPEN; D2 matters only before live paid calls.
+
+## Member 2 responses (Jessica, 2026-11-21)
+
+- **REQ-1:** `CC-001: A` (Section 21.3 authoritative; Steps 2-5 are built on it). `CC-002: A` (keep the enum; Member 3 decides the Step 9 reject representation). Pending Member 3's vote for the three-member approval.
+- **REQ-2:** answered with `app/kb/KB-TEST-v2.json`. T2 budget $56,000-$66,000 against the real BLS OEWS May 2025 p50 of $82,930 (13-1161, Charlotte metro 16740): max is 20.4% below p50, C4 = -26.4%, E1. T1/T3/T4 values kept (C4 = -9.6%, no E1). Status stays `DRAFT_PENDING_TEAM_APPROVAL` until Somya and Fia approve. D5: Member 2 is fine keeping Marketing Analyst / Charlotte, NC.
+- **REQ-3:** DEC-02, DEC-03, DEC-06, DEC-07, DEC-10, DEC-11: confirmed by Member 2 (Steps 2-5 use them as documented). DEC-08: implemented (`revision` now increments on Step 4 `revise`, see DEC-21).

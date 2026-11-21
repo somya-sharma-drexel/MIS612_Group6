@@ -99,6 +99,8 @@ test('T2 below market: E1 raised from C4 < -10% and carried forward as open', as
   try {
     const run = await runThrough5(app, fixture(app, 'T2'), 'T2');
     assert.ok(calc(app, run, 'C4') < -10, `C4=${calc(app, run, 'C4')}`);
+    assert.equal(fixture(app, 'T2').budget_max, 66000, 'KB-TEST-v2 calibration');
+    assert.ok(Math.abs((66000 - 82930) / 82930 * 100 + 20) < 1, 'T2 budget_max is ~20% below the real Charlotte p50');
     const e1 = app.store.listFlags(run.run_id).find((f) => f.code === 'E1');
     assert.ok(e1 && e1.status === 'open' && e1.raised_by_step === 2);
     assert.equal(run.current_step, 6, 'E1 is non-blocking (Section 21.7)');
@@ -265,5 +267,20 @@ test('Run stores Member 2 prompt and KB versions (Section 9: old runs stay inter
     const pv = app.store.getRun(run.run_id).prompt_versions;
     assert.deepEqual(pv.prompts, { 1: 'KB-AGT-01-v1', 2: 'KB-AGT-02-v1', 3: 'KB-AGT-03-v1', 4: 'KB-AGT-04-v1', 5: 'KB-AGT-05-v1' });
     for (const k of ['KB-COMP-v1', 'KB-SRC-v1', 'KB-SYN-v1', 'KB-LANG-v1', 'KB-COST-v1', app.labor.kbId]) assert.ok(pv.kb.includes(k), k);
+  } finally { await app.close(); }
+});
+
+test('real BLS snapshot (KB-BLS-v1, OEWS May 2025): Charlotte 13-1161 figures and T1 sits inside the E1 band', async () => {
+  const app = await makeApp();
+  try {
+    const bls = app.kb.get('KB-BLS-v1').content;
+    assert.equal(bls.release, 'BLS OEWS May 2025');
+    const row = bls.wages.find((w) => w.area === '16740' && w.soc === '13-1161');
+    assert.deepEqual([row.p25, row.p50, row.p75], [62320, 82930, 125710]);
+    assert.ok(bls.areas.some((a) => a.level === 'national') && bls.areas.filter((a) => a.level === 'state').length === 51);
+    const run = await runThrough5(app, fixture(app, 'T1'), 'T1');
+    const c4 = calc(app, run, 'C4');
+    assert.ok(c4 > -10 && c4 < 0, `T1 C4=${c4}`);
+    assert.ok(!codes(app, run).includes('E1'));
   } finally { await app.close(); }
 });

@@ -42,3 +42,8 @@ each before the affected later block starts. Do not silently reinterpret.
 The PDF's field table lost some "Required" cells. The spec `.docx` was used to confirm types and `string[]`. `budget_min`/
 `budget_max` are treated as required because T5 ("Missing location and budget") must cause a Step 1 return. No conflict,
 recorded for traceability. **Status:** CLOSED unless the team disagrees.
+
+## Member 2 note (2026-11-21) - no contract change
+
+Handoff B changed **no** frozen interface (`app/contracts/**` untouched). Shared orchestrator behavior was extended inside v1.1
+(revision counter, revise routing, `escalated` accepted, read-only ctx views), recorded as DEC-21/DEC-22. M2 votes `A` on CC-001 and CC-002.

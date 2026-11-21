@@ -26,3 +26,15 @@ read this before extending. Items marked **CONFIRM** were choices the spec left 
 | DEC-18 | Demo view (separately labelled presentation mode) is **not** implemented in Handoff A. | Spec marks it optional/disableable. | Limitation |
 | DEC-20 | **D8 resolved** by the Nov 9 kickoff mail: Somya = Member 1 (platform, Step 1, Step 10/final), Jessica = Member 2 (Steps 2-5, C1-C5), Fia = Member 3 (Steps 6-9, C6-C8). Sequence Somya -> Jessica -> Fia -> Somya. D1 (repo/deployment owner) still not recorded. | Kickoff mail. | Recorded |
 | DEC-19 | Repo hygiene: LF line endings (`.gitattributes`), zero npm packages, `app/data/*` ignored. | Spec Prerequisites A/D. | Process |
+
+## Member 2 decisions (Block 2, Steps 2-5)
+
+| ID | Decision | Basis / why | Status |
+|---|---|---|---|
+| DEC-21 | Posting `revision` = 1 + count of Step 4 `revise` results, for Steps 3 and 4 only. A Step 4 `revise` routes the run to `RERUN_ON_CHANGE[4].on_revise[0]` (Step 3). Implemented in the shared orchestrator. | DEC-08, Section 21.10. | Contract-aligned |
+| DEC-22 | `escalated` is accepted step output. E5/E6 give Step 4 `escalated` (posting blocked, planning continues); E1-E4 leave the step `passed` with open flags. | Section 21.7 blocking column. | Contract-aligned |
+| DEC-23 | BLS figures come from code: dataset-first (`app/data/oews.db` + KB-BLS-v2) with the KB-BLS-v1 snapshot as fallback, stated visibly in the output notes. Area chain metro -> state -> national by OEWS principal-city names. | 14A.4. | Contract-aligned |
+| DEC-24 | Occupation match order: whole-word KB-SYN synonym > title overlap > request context > major-group fallback; 3-5 options; the model must pick one of them. No match -> Step 2 `returned` (`TITLE_NOT_MATCHED`) with no model call. | 14A.4. | CONFIRM |
+| DEC-25 | Step 3 locked fields: title, pay range (REQ.budget_min/max refs), required skills. A model change is overwritten with the locked value and flagged `LOCK_BREACH_REJECTED` (G1). | Section 17.2 G1. | Contract-aligned |
+| DEC-26 | Step 4 verdict is decided by code: starter-scan hits + agent fixes backed by KB-LANG-v1 or a passing compliance source. Pay-transparency `applies` counts only with a passing `.gov` source, else E5. Third failed review -> E6. | 21.7, Section 10. | Contract-aligned |
+| DEC-27 | KB-TEST-v2 supersedes v1 for fixtures (`latestTestId`); T2 calibrated to ~20% below the real p50. | REQ-2. | CONFIRM |

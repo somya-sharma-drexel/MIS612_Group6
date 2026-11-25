@@ -19,9 +19,12 @@ import { step4MockResponder } from './steps/step4/mock.mjs';
 import { createStep5 } from './steps/step5/index.mjs';
 import { step5MockResponder } from './steps/step5/mock.mjs';
 
+import { createStep6,createStep7,createStep8 } from './steps/member3/index.mjs';
+import { step6MockResponder,step7MockResponder,step8MockResponder } from './steps/member3/mock.mjs';
+
 // `blocks` selects which member blocks register their steps (default: every block built so far). Platform tests
 // that exercise the bare Handoff A foundation with fake later steps pass blocks: ['M1'].
-export function createServices(config, { clock, blocks = ['M1', 'M2'] } = {}) {
+export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3'] } = {}) {
   const store = new Store(config.dbFile);
   const kb = loadKb(config.kbDir);
   const providers = createProviders(config);
@@ -46,7 +49,15 @@ export function createServices(config, { clock, blocks = ['M1', 'M2'] } = {}) {
     providers.mock.registerResponder(5, step5MockResponder());
     orchestrator.registerStep(createStep5());
   }
-  // Member 3: register Steps 6-9 here (see docs/member-notes.md). Member 1 (final block): Step 10.
+  // Member 3: Step 9 is a human-only state handled by the orchestrator, NOT a model call.
+  if (blocks.includes('M3')) {
+    if (!blocks.includes('M2')) throw new Error('Member 3 requires accepted Member 2 modules');
+    for(const [step,def,responder] of [[6,createStep6(),step6MockResponder],[7,createStep7(),step7MockResponder],[8,createStep8(),step8MockResponder]]){
+      providers.mock.registerResponder(step,responder);
+      orchestrator.registerStep(def);
+    }
+  }
+  // Member 1 final block: Step 10 not yet implemented.
 
   return { config, store, kb, providers, logger, audit, orchestrator, auth, labor };
 }

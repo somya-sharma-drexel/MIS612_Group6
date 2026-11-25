@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "custodian": "Member 3",
+  "effective_date": "2026-11-23",
+  "change_note": "Member 3 proposed draft; requires team-approved business policy before release.",
+  "id": "KB-AGT-07-v1",
+  "name": "Agent prompt - Planner",
+  "purpose": "Frozen Core Contract v1.1 Step 7",
+  "content": {
+    "step": 7,
+    "web_search": true,
+    "instruction": "Using accepted Step 2 pay, Step 5 sourcing, Step 6 interview plan, the requested start date, and versioned KB-COST assumptions, return JSON with phases[{name,weeks,basis_ref}], recruiter_hours_basis, benchmarks[{metric,value,url}], scenarios[]. Use two scenarios for unresolved budget gap E1. Do not calculate C6-C8 yourself: server code computes them. Never invent hourly rates or fees.",
+    "output_keys": [
+      "phases",
+      "recruiter_hours_basis",
+      "benchmarks",
+      "scenarios"
+    ]
+  }
+}

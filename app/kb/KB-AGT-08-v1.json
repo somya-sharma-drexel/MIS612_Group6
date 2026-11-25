@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "custodian": "Member 3",
+  "effective_date": "2026-11-23",
+  "change_note": "Member 3 proposed draft; requires team-approved business policy before release.",
+  "id": "KB-AGT-08-v1",
+  "name": "Agent prompt - Red-Team Critic",
+  "purpose": "Frozen Core Contract v1.1 Step 8",
+  "content": {
+    "step": 8,
+    "web_search": false,
+    "instruction": "Review only persisted accepted outputs from Steps 1-7, trace references, and open flags. Do not search or add facts. Return JSON {verdict:\"approve\"|\"send_back\",step:null|integer 2..7,issue:null|string,checks:[{name,result:\"pass\"|\"fail\"|\"warning\",note}]}. On send_back choose precisely one target step and explain issue. Never suppress open escalations.",
+    "output_keys": [
+      "verdict",
+      "step",
+      "issue",
+      "checks"
+    ]
+  }
+}

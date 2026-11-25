@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "custodian": "Member 3",
+  "effective_date": "2026-11-23",
+  "change_note": "Member 3 proposed draft; requires team-approved business policy before release. Added plain-language entries for E1-E6, K1, K2, K4 and common statuses so the Human Checkpoint can show the full explanation inline (Section 14A.7).",
+  "id": "KB-GLOSS-v1",
+  "name": "Human governance explanation glossary",
+  "purpose": "Plain-language status and condition descriptions",
+  "content": {
+    "E7": "The requested start date is earlier than the projected timeline. Hiring Manager review is required.",
+    "E8": "The same step was sent back for correction more than twice. Run Owner review is required.",
+    "K3": "A real candidate may have been identified. Stop and request authorized human review.",
+    "awaiting_human": "The workflow is waiting for an authorized person to review and decide.",
+    "sent_back": "The critic requested correction; dependent downstream results must be updated.",
+    "E1": "The budget midpoint is more than 10% below the market median. The Hiring Manager and the Compensation Reviewer must both decide; two planning scenarios are shown.",
+    "E2": "The budget midpoint is more than 10% above the market median. The Compensation Reviewer must decide.",
+    "E3": "Market sources disagree by more than 15%. The Compensation Reviewer must decide which evidence to trust.",
+    "E4": "Fewer than three qualifying job ads were found. The Compensation Reviewer must decide whether the pay evidence is enough.",
+    "E5": "A compliance question is not clearly answered by an official source, or a location rule is new. The Compliance Reviewer must decide before the posting is final.",
+    "E6": "The job posting failed compliance review three times. The Compliance Reviewer must decide before the posting is final.",
+    "K1": "A number in the plan could not be traced to the request, a knowledge-base file, a source or a calculation. The run stopped.",
+    "K2": "An output tried to remove or override an open flag without authority. The run stopped and cannot continue.",
+    "K4": "The run used more tokens than its cap allows. The Run Owner may continue it with a logged higher cap.",
+    "passed": "The step finished and its output was accepted.",
+    "escalated": "The step finished but raised an item that a person must decide.",
+    "revise": "The reviewer asked for changes and the previous step will run again.",
+    "failed": "The step failed after automatic retries. It can be retried."
+  }
+}

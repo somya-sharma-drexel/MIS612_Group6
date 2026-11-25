@@ -1,0 +1,167 @@
+{
+  "id": "KB-COST-v2",
+  "version": 2,
+  "name": "Cost-per-Hire Assumptions (M2 sourcing + M3 proposed planning)",
+  "custodian": "M2 for sourcing/channel assumptions; M3 for planning/hour assumptions (Section 9)",
+  "authority": "Compensation Reviewer / team-approved cost assumptions. DRAFT pending team approval.",
+  "purpose": "Channel catalog and applicant-volume assumptions (copied unchanged from KB-COST-v1, which Step 5 and C5 still read) plus the planning section (recruiter hours, hourly rate, other per-hire items, phase lengths) used by Step 7 for C6-C8. The planning section is a PROPOSED classroom/demo draft.",
+  "effective_date": "2026-11-23",
+  "change_note": "Member 3 adds explicitly PROPOSED classroom/demo planning assumptions. Do not interpret as approved business policy or market benchmarks; Compensation Reviewer must approve before production use. The channel catalog is an unchanged copy of KB-COST-v1; if channel fees ever change, Member 2 must version KB-COST and Step 5/C5 must move to the same version so the two never diverge.",
+  "content": {
+    "status": "DRAFT_PENDING_TEAM_APPROVAL",
+    "currency": "USD",
+    "fee_basis": "configured_spend_cap_per_posting",
+    "channels": [
+      {
+        "fee_ref": "CH-CAREERS",
+        "name": "Company careers page",
+        "type": "owned",
+        "url": null,
+        "fee": 0,
+        "applicants_low": 5,
+        "applicants_high": 15,
+        "fits_levels": [
+          "all"
+        ]
+      },
+      {
+        "fee_ref": "CH-INDEED-FREE",
+        "name": "Indeed (free organic posting)",
+        "type": "job_board",
+        "url": "https://www.indeed.com/hire",
+        "fee": 0,
+        "applicants_low": 15,
+        "applicants_high": 40,
+        "fits_levels": [
+          "all"
+        ]
+      },
+      {
+        "fee_ref": "CH-INDEED-SPONSORED",
+        "name": "Indeed sponsored posting (configured budget)",
+        "type": "job_board_paid",
+        "url": "https://www.indeed.com/hire",
+        "fee": 300,
+        "applicants_low": 20,
+        "applicants_high": 50,
+        "fits_levels": [
+          "all"
+        ]
+      },
+      {
+        "fee_ref": "CH-LINKEDIN-FREE",
+        "name": "LinkedIn basic job post",
+        "type": "professional_network",
+        "url": "https://www.linkedin.com/talent/post-a-job",
+        "fee": 0,
+        "applicants_low": 10,
+        "applicants_high": 30,
+        "fits_levels": [
+          "mid",
+          "senior"
+        ]
+      },
+      {
+        "fee_ref": "CH-LINKEDIN-PROMOTED",
+        "name": "LinkedIn promoted job post (configured budget)",
+        "type": "professional_network_paid",
+        "url": "https://www.linkedin.com/talent/post-a-job",
+        "fee": 400,
+        "applicants_low": 25,
+        "applicants_high": 60,
+        "fits_levels": [
+          "mid",
+          "senior"
+        ]
+      },
+      {
+        "fee_ref": "CH-HANDSHAKE",
+        "name": "Handshake (university career network)",
+        "type": "university",
+        "url": "https://joinhandshake.com/employers/",
+        "fee": 0,
+        "applicants_low": 5,
+        "applicants_high": 20,
+        "fits_levels": [
+          "entry"
+        ]
+      },
+      {
+        "fee_ref": "CH-ASSOC-BOARD",
+        "name": "Professional association job board (configured budget)",
+        "type": "association",
+        "url": null,
+        "fee": 250,
+        "applicants_low": 3,
+        "applicants_high": 10,
+        "fits_levels": [
+          "mid",
+          "senior"
+        ]
+      },
+      {
+        "fee_ref": "CH-REFERRAL",
+        "name": "Employee referral program (no bonus configured)",
+        "type": "referral",
+        "url": null,
+        "fee": 0,
+        "applicants_low": 2,
+        "applicants_high": 6,
+        "fits_levels": [
+          "all"
+        ]
+      }
+    ],
+    "rules": {
+      "no_individual_people": "Channels are platforms, boards, networks or programs. A channel that names or targets a specific person is rejected (K3 boundary).",
+      "c5_formula": "C5 = sum of 'fee' for the recommended channel mix (each fee_ref counted once).",
+      "expected_applicants": "low/high = sum of applicants_low/applicants_high for the recommended channels (team planning assumption)."
+    },
+    "planning": {
+      "approval_status": "PROPOSED_NOT_APPROVED",
+      "hourly_rate": 50,
+      "hours": [
+        {
+          "activity": "Sourcing and outreach",
+          "hours": 6,
+          "per_hire": false
+        },
+        {
+          "activity": "Screening coordination",
+          "hours": 3,
+          "per_hire": true
+        },
+        {
+          "activity": "Interview coordination",
+          "hours": 4,
+          "per_hire": true
+        },
+        {
+          "activity": "Offer coordination",
+          "hours": 2,
+          "per_hire": true
+        }
+      ],
+      "other_per_hire": 0,
+      "phase_weeks": [
+        {
+          "name": "Sourcing",
+          "weeks": 2
+        },
+        {
+          "name": "Screening",
+          "weeks": 1
+        },
+        {
+          "name": "Interviews",
+          "weeks": 2
+        },
+        {
+          "name": "Offer and onboarding",
+          "weeks": 1
+        }
+      ],
+      "notes": "Illustrative team-configured planning assumptions only; require Compensation Reviewer approval and evidence before an official deployment."
+    }
+  }
+}

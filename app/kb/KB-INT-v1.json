@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "custodian": "Member 3",
+  "effective_date": "2026-11-23",
+  "change_note": "Member 3 proposed draft; requires team-approved business policy before release. Provisional stages/formats are proposed for classroom tests and require team authorization.",
+  "id": "KB-INT-v1",
+  "name": "Interview standards (proposed)",
+  "purpose": "Team approval required for standard stages and interview formats",
+  "content": {
+    "approval_status": "PROPOSED_NOT_APPROVED",
+    "stages": [
+      "Recruiter screen",
+      "Structured interview",
+      "Hiring manager interview"
+    ],
+    "allowed_formats": [
+      "structured",
+      "behavioral",
+      "situational",
+      "technical"
+    ],
+    "rubric_scale": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "rules": [
+      "Questions map to approved skills",
+      "Rubric anchors must include scores 1 through 5",
+      "Do not use candidate records or evaluate individuals"
+    ]
+  }
+}

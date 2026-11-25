@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OrchestratorError } from '../orchestrator/errors.mjs';
-import { TransitionError, STEPS, REQUEST_FIELD_NAMES } from '../../contracts/index.mjs';
+import { TransitionError, STEPS, REQUEST_FIELD_NAMES, ESCALATIONS } from '../../contracts/index.mjs';
 import { listFixtures } from '../kb/fixtures.mjs';
 import { extractFromText } from '../steps/step1/extract.mjs';
 
@@ -58,12 +58,16 @@ export function createApp(svc) {
       const cur = store.getCurrentResult(r.run_id, step);
       const history = store.listStepResults(r.run_id, step);
       return {
-        step, name: s.name, owner: s.owner, implemented: orchestrator.hasStep(step),
+        step, name: s.name, owner: s.owner, implemented: orchestrator.hasStep(step) || (step===9 && orchestrator.hasStep(8)),
         status: locked.has(step) ? 'running' : cur?.status ?? 'waiting',
         attempts: history.length, current: cur ? { attempt: cur.attempt, revision: cur.revision, status: cur.status, output: cur.output, input_tokens: cur.input_tokens, output_tokens: cur.output_tokens, model_id: cur.model_id } : null,
       };
     });
-    return { run: { ...summary(r), request: r.request, prompt_versions: r.prompt_versions }, steps, flags: store.listFlags(r.run_id) };
+    const flags = store.listFlags(r.run_id).map(flag => ({
+      ...flag, decision_roles: ESCALATIONS[flag.code]?.decision_roles ?? [],
+    }));
+    return { run: { ...summary(r), request: r.request, prompt_versions: r.prompt_versions },
+      steps, flags, decisions: store.listDecisions(r.run_id) };
   };
 
   // ---- route table ----
@@ -164,6 +168,29 @@ export function createApp(svc) {
     if (!canAct(u, r)) fail(403, 'FORBIDDEN', 'Only the submitter or the run owner can retry this run.');
     const out = await orchestrator.retryFailed(r.run_id, u);
     return { status: 200, body: detail(out.run) };
+  });
+
+  // Member 3 Step 9 routes: only the authenticated session role may decide a routed escalation.
+  route('POST', '/api/runs/:id/decisions', async(req,m)=>{
+    const u=requireUser(req);const r=visibleRun(u,m.id);
+    const body=await readJson(req);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'BAD_REQUEST', 'Send a decision object.');
+    const out=orchestrator.decideHuman(r.run_id,u,body);
+    return {status:200,body:{...detail(out.run),decisions:out.decisions}};
+  });
+  route('POST', '/api/runs/:id/signoff', async(req,m)=>{
+    const u=requireUser(req);const r=visibleRun(u,m.id);
+    const body=await readJson(req);
+    const out=orchestrator.signOffHuman(r.run_id,u,body?.reason);
+    return {status:200,body:detail(out.run)};
+  });
+
+  route('POST', '/api/runs/:id/k3-review', async (req, m) => {
+    const user = requireUser(req);
+    const run = visibleRun(user, m.id);
+    const body = await readJson(req);
+    const updated = orchestrator.reviewCandidateStop(run.run_id, user, body ?? {});
+    return { status: 200, body: detail(updated) };
   });
 
   // ---- dispatcher ----

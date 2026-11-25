@@ -82,6 +82,7 @@ export class Store {
     // import lazily to keep this module free of routing knowledge duplication
     if (open.some((c) => this._routedTo(c, user.role))) return true;
     if (user.role === 'run_owner' && ['failed', 'killed', 'awaiting_human'].includes(run.status)) return true;
+    if (run.status === 'killed' && run.kill_reason?.startsWith('K3:') && this._routedTo('K3', user.role)) return true;
     if (run.status === 'completed') {
       const d = this.db.prepare('SELECT 1 FROM decisions WHERE run_id = ? AND decided_by = ? LIMIT 1').get(run.run_id, user.username);
       if (d) return true;

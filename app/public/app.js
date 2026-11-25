@@ -286,7 +286,13 @@ const KILL_TEXT = {
 async function viewRun(id) {
   const r = await api('GET', `/api/runs/${id}`);
   if (!r.ok) return show('Run not found', notice('bad', errText(r)));
-  const { run, steps, flags } = r.body;
+  const { run, steps, flags, decisions = [] } = r.body;
+  if (!state.gloss) { const g = await api('GET', '/api/kb/KB-GLOSS-v1'); state.gloss = g.ok ? (g.body.content ?? {}) : {}; }
+  state.calcs = {};
+  if (steps.find((x) => x.step === 7)?.current) {
+    const lg = await api('GET', `/api/runs/${id}/log`);
+    if (lg.ok) for (const c of lg.body.calculations ?? []) state.calcs[c.calc_id] = c.result;
+  }
   const msg = h('div', { 'aria-live': 'polite' });
   const head = h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, `${run.run_id}: ${run.title ?? 'Untitled request'}`), badge(run.status)),
     h('p', { class: 'muted' }, `Submitted by ${run.created_by} on ${run.created_at}${run.test_case_id ? ` - test case ${run.test_case_id}` : ''}. Current step: ${run.current_step}. Tokens: ${run.token_total}. Cost: $${run.cost_usd.toFixed(4)}.`),
@@ -311,8 +317,78 @@ async function viewRun(id) {
     h('div', {}, h('div', { class: 'row' }, h('h3', {}, s.name), badge(s.status), !s.implemented ? h('span', { class: 'muted' }, 'not part of this build yet') : null),
       s.current ? stepBody(s) : h('p', { class: 'muted' }, s.implemented ? 'Waiting.' : 'Waiting - not implemented in this build.'),
       s.current ? h('details', {}, h('summary', {}, 'Details (JSON)'), h('pre', {}, JSON.stringify(s.current.output, null, 2))) : null))));
-  show(`Run ${run.run_id}`, head, ...banners, open.length ? h('div', { class: 'card' }, h('h3', {}, 'Open flags'), h('ul', {}, open.map((f) => h('li', {}, `${f.code} (raised by step ${f.raised_by_step})${f.message ? ': ' + f.message : ''}`)))) : null, cards);
+  show(`Run ${run.run_id}`, head, ...banners, run.status === 'awaiting_human' ? humanCheckpoint(open, decisions, id) : null,
+    run.status === 'killed' && open.some(f => f.code === 'K3') &&
+    ['compliance_reviewer', 'run_owner'].includes(state.user?.role) ? candidateStopReview(id) : null, open.length ? h('div', { class: 'card' }, h('h3', {}, 'Open flags'), h('ul', {}, open.map((f) => h('li', {}, `${f.code} (raised by step ${f.raised_by_step})${f.message ? ': ' + f.message : ''}`)))) : null, cards);
 }
+// Step 9: human-only checkpoint. Server validates roles, reasons, and final sign-off.
+function candidateStopReview(id) {
+  const reason = h('input', { type: 'text', required: true, 'aria-label': 'Scope review reason', placeholder: 'Required reason' });
+  const message = h('div', { 'aria-live': 'polite' });
+  const review = async (decision) => {
+    const response = await api('POST', `/api/runs/${id}/k3-review`, { decision, reason: reason.value });
+    if (!response.ok) {
+      put(message, notice('bad', errText(response)));
+      return;
+    }
+    if (decision === 'dismiss' && response.body.run.created_by !== state.user?.username) {
+      show('Scope review recorded', notice('info', 'The scope stop was dismissed. The submitter can continue from the Run Tracker.'),
+        h('a', { href: '#/runs' }, 'Back to runs'));
+    } else viewRun(id);
+  };
+  return h('section', { class: 'card' }, h('h2', {}, 'Candidate scope review'),
+    h('div', { class: 'row' }, reason,
+      h('button', { onclick: () => review('dismiss') }, 'Dismiss false positive'),
+      h('button', { onclick: () => review('confirm') }, 'Confirm and keep stopped')),
+    message);
+}
+
+function humanCheckpoint(flags, decisions, id){
+ const governed=flags.filter(f=>/^E[1-8]$/.test(f.code));
+ const wrapper=h('section',{class:'card'},h('h2',{},'Human Checkpoint — Step 9'),
+  h('p',{class:'muted'},'AI cannot approve a hiring plan. Authorized human reviewers must decide open escalations and record reasons.'),h('p',{class:'notice warn'},'CLASSROOM MOCK / DRAFT POLICY: Planning figures and interview standards require team approval before real-world use.'));
+ const isRejected = decisions.some(d => d.decision === 'reject');
+ if (isRejected) wrapper.append(notice('bad', 'A reviewer rejected this plan. Final sign-off is blocked.'));
+ for(const flag of governed){
+   const prior = decisions.filter(d => d.escalation_id === flag.flag_id);
+   const latest = new Map(); for (const d of prior) latest.set(d.role, d); // latest decision per role is effective
+   const summary = [...latest.values()].map(d => `${d.role.replaceAll('_', ' ')}: ${d.decision}`).join('; ');
+   const mine = latest.get(state.user?.role);
+   const explain = state.gloss?.[flag.code] ? h('p', { class: 'muted' }, state.gloss[flag.code]) : null;
+   const canDecide = !isRejected && flag.decision_roles.includes(state.user?.role);
+   if (!canDecide) {
+     wrapper.append(h('p', {}, `${flag.code} · ${flag.message || 'Human review needed'}${summary ? ` · ${summary}` : ' · Waiting for the assigned role.'}`), explain);
+     continue;
+   }
+   const reason=h('input',{type:'text',placeholder:'Required reason / evidence',required:true,'aria-label':`Reason for ${flag.code}`});
+   const choices=h('select',{'aria-label':`Decision for ${flag.code}`},h('option',{value:'approve'},'Approve'),
+      ...(['E1','E2','E7'].includes(flag.code)?[h('option',{value:'change'},'Change and rerun')]:[]),h('option',{value:'reject'},'Reject (closes the plan)'));
+   const updated=h('input',{type:flag.code==='E7'?'date':'text',placeholder:flag.code==='E7'?'YYYY-MM-DD':'Annual budget {"budget_min":...,"budget_max":...}',
+     'aria-label':`New value for ${flag.code}`,hidden:true});
+   choices.addEventListener('change',()=>{updated.hidden=choices.value!=='change';});
+   const msg=h('div',{'aria-live':'polite'});
+   wrapper.append(h('div',{class:'card'},h('strong',{},`${flag.code}: ${flag.message||'Human review needed'}`),explain,
+    h('p',{class:'muted'},'Only the assigned business role can record the decision.'),
+    summary ? h('p',{},`Recorded so far: ${summary}.${mine ? ' You can revise your decision until the assigned reviewers agree.' : ''}`) : null,
+    h('p',{class:'muted'},'Reject closes the plan permanently and blocks Step 10; use Approve or Change if you may still agree.'),
+    h('div',{class:'row'},choices,reason,updated,h('button',{onclick:async()=>{
+       let new_value=null;
+       if(choices.value==='change'){
+         if(flag.code==='E7') new_value=updated.value;
+         else {try{new_value=JSON.parse(updated.value);}catch{put(msg,notice('bad','Enter a JSON object with budget_min and budget_max.'));return;}}
+       }
+       const r=await api('POST',`/api/runs/${id}/decisions`,{escalation_id:flag.code,decision:choices.value,reason:reason.value,new_value});
+       if(!r.ok)put(msg,notice('bad',errText(r)));else viewRun(id);
+     }},'Record decision')),msg));
+ }
+ if(state.user?.role==='run_owner' && !isRejected && !governed.length){
+   const reason=h('input',{type:'text',placeholder:'Required sign-off reason','aria-label':'Final sign-off reason'});
+   const msg=h('div',{'aria-live':'polite'});
+   wrapper.append(h('div',{class:'row'},reason,h('button',{onclick:async()=>{const r=await api('POST',`/api/runs/${id}/signoff`,{reason:reason.value});if(!r.ok)put(msg,notice('bad',errText(r)));else viewRun(id);}},'Final Run Owner sign-off')),msg);
+ }
+ return wrapper;
+}
+
 function stepBody(s) {
   const o = s.current.output; const kids = [];
   if (s.step === 1) {
@@ -322,6 +398,8 @@ function stepBody(s) {
     for (const f of o.flags ?? []) if (o.status === 'passed') kids.push(h('p', { class: 'notice warn' }, `${f.code}: ${f.message}`));
   }
   if (o && !o.kill && !o.error_code && M2_VIEW[s.step]) kids.push(...M2_VIEW[s.step](o, s.current));
+  if (o && !o.kill && !o.error_code && M3_VIEW[s.step]) kids.push(...M3_VIEW[s.step](o, s.current));
+  if(s.step===9 && o?.decisions) kids.push(h('p',{},`Human decisions recorded: ${o.decisions.length}.`));
   kids.push(h('p', { class: 'muted' }, `Attempts: ${s.attempts}. Tokens in/out: ${s.current.input_tokens}/${s.current.output_tokens}. Model: ${s.current.model_id ?? 'n/a'}.`));
   return h('div', {}, kids);
 }
@@ -330,6 +408,26 @@ function stepBody(s) {
 const usd = (n) => (typeof n === 'number' ? `$${Math.round(n).toLocaleString('en-US')}` : 'n/a');
 const nv = (x) => (x && typeof x === 'object' ? x.value : x);
 const refTag = (x) => (x && x.ref ? h('span', { class: 'muted' }, ` [${x.ref}]`) : null);
+// ---- Member 3: readable summaries for Steps 6-8 (the JSON stays available under "Details") ----
+const M3_VIEW = {
+  6: (o) => [
+    h('p', {}, h('strong', {}, `${o.stages.length} interview stage(s)`), ': ', o.stages.map((x) => `${x.name} (${nv(x.duration_min)} min)`).join(' → ')),
+    h('p', {}, `${o.questions.length} structured question(s) covering ${new Set(o.questions.map((q) => q.skill)).size} skill(s); 1–5 scoring rubric for ${o.rubric.length} skill(s).`),
+    o.removed.length ? h('p', { class: 'muted' }, `${o.removed.length} question(s) were removed for fairness or compliance reasons.`) : null],
+  7: (o) => {
+    const c6 = state.calcs?.C6, c7 = state.calcs?.C7, c8 = state.calcs?.C8;
+    return [
+      h('p', {}, h('strong', {}, `${o.phases.length} phase(s)`), ': ', o.phases.map((p) => `${p.name} ${nv(p.weeks)} wk`).join(' → ')),
+      c6 ? h('p', {}, 'Projected start date: ', h('strong', {}, c6.projected_start), '. ', typeof c7 === 'number' ? ['Projected cost per hire: ', h('strong', {}, usd(c7)), '. '] : null,
+        typeof c8 === 'number' ? ['Recruiter hours: ', h('strong', {}, String(c8)), '.'] : null) : null,
+      o.scenarios.length ? h('p', {}, `Scenario(s): ${o.scenarios.map((x, i) => x.name ?? `Scenario ${i + 1}`).join('; ')}.`) : null,
+      h('p', { class: 'muted' }, 'Dates, hours and cost are calculated by the server (C6–C8); open the run log for the formulas.')];
+  },
+  8: (o) => [
+    h('p', {}, h('strong', {}, o.verdict === 'approve' ? 'Critic approved the plan' : `Critic sent Step ${o.step} back for correction`), o.issue ? ` — ${o.issue}` : '.'),
+    h('ul', {}, (o.checks ?? []).map((c) => h('li', {}, `${c.result.toUpperCase()}: ${c.name} — ${c.note}`)))],
+};
+
 const M2_VIEW = {
   2: (o) => o.soc_code === null ? [h('p', {}, o.notes)] : [
     h('p', {}, h('strong', {}, `Occupation ${o.soc_code}`), ` in ${o.area.name} (${o.area.level} figures).`),

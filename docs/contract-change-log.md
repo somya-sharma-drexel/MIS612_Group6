@@ -47,3 +47,21 @@ recorded for traceability. **Status:** CLOSED unless the team disagrees.
 
 Handoff B changed **no** frozen interface (`app/contracts/**` untouched). Shared orchestrator behavior was extended inside v1.1
 (revision counter, revise routing, `escalated` accepted, read-only ctx views), recorded as DEC-21/DEC-22. M2 votes `A` on CC-001 and CC-002.
+
+## CC-003 - A Step 9 budget change must recompute C4/E1, but Section 21.10 starts the rerun at Step 3
+
+- **Requirement:** Section 21.10 and `RERUN_ON_CHANGE.step9_pay_change`: "3 -> 4, then affected 5/7 as needed, then 8". Section 8.5 also
+  lists "Step 2 approved pay / C4 -> Steps 3-5-7-8". Section 21.6 defines C4 from the request budget and the BLS p50, and Step 2 is the step
+  that computes C4 and raises E1/E2.
+- **Why the frozen chain is not sufficient:** a human budget change edits the request budget. Rerunning from Step 3 would leave C4 and the E1/E2
+  flag computed from the old budget, so the human decision would not clear (or would wrongly keep) the escalation it was meant to resolve.
+- **Current behavior (DEC-32):** an authorized budget change restarts at Step 2 and invalidates every dependent step; a start-date change reruns
+  Step 7 and Step 8 exactly as Section 21.10 states. `RERUN_ON_CHANGE` itself is NOT edited.
+- **Proposed resolution:** amend Section 21.10 and the registry to `Step 9 budget change: 2 -> 3 -> 4, then 5/6/7 as needed, then 8`, **or**
+  keep the frozen chain and add a deterministic C4/E1 recomputation hook that does not call the model.
+- **Affected:** `server/orchestrator/index.mjs` (`decideHuman`), `contracts/registries.mjs` (only if the first option is chosen),
+  `tests/member3-integration.test.mjs` (E1 budget change), Step 2 token spend on a rerun.
+- **Tests to rerun on any change:** `tests/member3-integration.test.mjs` (E1 and E7 change tests), `tests/m2-steps.test.mjs`, `tests/contracts.test.mjs`.
+- **Status:** OPEN - needs all three members (Section 18.1). Until approved, the seam "9 pay/start changes rerun affected steps" is
+  demonstrated against the behavior above, not against the literal frozen chain.
+

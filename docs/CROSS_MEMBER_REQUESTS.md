@@ -54,3 +54,9 @@ Requesting module: **Member 1 (Somya) - Handoff A platform/Step 1**. Responses m
 - **REQ-1:** `CC-001: A` (Section 21.3 authoritative; Steps 2-5 are built on it). `CC-002: A` (keep the enum; Member 3 decides the Step 9 reject representation). Pending Member 3's vote for the three-member approval.
 - **REQ-2:** answered with `app/kb/KB-TEST-v2.json`. T2 budget $56,000-$66,000 against the real BLS OEWS May 2025 p50 of $82,930 (13-1161, Charlotte metro 16740): max is 20.4% below p50, C4 = -26.4%, E1. T1/T3/T4 values kept (C4 = -9.6%, no E1). Status stays `DRAFT_PENDING_TEAM_APPROVAL` until Somya and Fia approve. D5: Member 2 is fine keeping Marketing Analyst / Charlotte, NC.
 - **REQ-3:** DEC-02, DEC-03, DEC-06, DEC-07, DEC-10, DEC-11: confirmed by Member 2 (Steps 2-5 use them as documented). DEC-08: implemented (`revision` now increments on Step 4 `revise`, see DEC-21).
+
+## Member 3 implementation recommendation (2026-11-24)
+
+- **REQ-1 — CC-001: A; CC-002: A.** The candidate uses §21.3 envelopes and the frozen status enum. A Step 9 rejection is auditable, keeps the run at `awaiting_human` and blocks sign-off. Confirmed K3 stays `killed`. These are implementation recommendations for team confirmation.
+- **REQ-2 — KB-TEST-v2.** Accepted as the mock verification fixture for Handoff C. T2 exercises E1 and two scenarios on Marketing Analyst / Charlotte. The artifact retains its draft status pending team approval.
+- **REQ-3.** See the Member 3 decisions in `docs/decisions.md` and the outstanding requests in `MEMBER3_CROSS_MEMBER_REQUESTS.md`.

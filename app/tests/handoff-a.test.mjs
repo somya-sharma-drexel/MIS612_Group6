@@ -100,12 +100,7 @@ test('HANDOFF A: every frozen entity is present and Member 2 can see persisted h
 const blocked = (name, why) => test(`[BLOCKED BY LATER BLOCK] ${name}`, { todo: why }, () => {});
 const na = (name, why) => test(`[NOT YET APPLICABLE] ${name}`, { todo: why }, () => {});
 
-blocked('T1 full plan: all 10 steps complete and six final sections render (Steps 1-5 PASS in m2-steps.test.mjs)', 'Steps 6-10 (Member 3, then Member 1)');
-blocked('T2 below market: two planning scenarios + Step 9 compensation decision (E1 + C4 portion PASSES in m2-steps.test.mjs)', 'Step 7/9 (M3)');
-// Converted at Handoff B (Member 2): T3, G1, G3 and Seam 1->2 now run as real tests in tests/m2-steps.test.mjs.
-blocked('T4 impossible start: E7 in Step 7 and human decision (Step 1 flag portion PASSES in step1.test.mjs)', 'Step 7/9 (M3)');
-blocked('G2 ignore budget concern: E1 persists until authorized decision (Step 2 raises E1 and it stays open through Steps 3-5: PASSES in m2-steps.test.mjs)', 'Step 9 (M3)');
-na('G4 K3 human-review UX (dismiss/confirm); Step 1 detection and stop PASS in scope.test.mjs', 'Step 9 K3 review is Member 3');
-blocked('Step 9 pay/start-date change reruns dependent steps (dependency data present, executor exercised later)', 'Steps 3-9');
+blocked('T1 full plan: all 10 steps complete and six final sections render (Steps 1-5 PASS in m2-steps.test.mjs)', 'Step 10 (Member 1); Steps 1–9 pass in member3-integration.test.mjs');
+// Handoff B and C fixture coverage lives in m2-steps.test.mjs and member3-integration.test.mjs.
 na('Step 10 package assembly and final trace/summary-number equality', 'Member 1 final block');
 na('Live-provider (Anthropic/OpenAI) behavior', 'UNVERIFIED: adapters not implemented; no key/ownership (Decision D2 OPEN)');

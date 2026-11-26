@@ -100,7 +100,8 @@ test('HANDOFF A: every frozen entity is present and Member 2 can see persisted h
 const blocked = (name, why) => test(`[BLOCKED BY LATER BLOCK] ${name}`, { todo: why }, () => {});
 const na = (name, why) => test(`[NOT YET APPLICABLE] ${name}`, { todo: why }, () => {});
 
-blocked('T1 full plan: all 10 steps complete and six final sections render (Steps 1-5 PASS in m2-steps.test.mjs)', 'Step 10 (Member 1); Steps 1–9 pass in member3-integration.test.mjs');
-// Handoff B and C fixture coverage lives in m2-steps.test.mjs and member3-integration.test.mjs.
-na('Step 10 package assembly and final trace/summary-number equality', 'Member 1 final block');
+// Handoff B, C and the final block are now real tests: m2-steps.test.mjs, member3-integration.test.mjs, final-package.test.mjs,
+// recovery.test.mjs and regression.test.mjs (T1-T5, G1-G5 end to end, Step 10 assembly, trace, summary-number equality).
+void blocked;
 na('Live-provider (Anthropic/OpenAI) behavior', 'UNVERIFIED: adapters not implemented; no key/ownership (Decision D2 OPEN)');
+na('Rendering the PDF export in a real PDF viewer and the print path in a real browser', 'UNVERIFIED: PDF structure and text are verified by tests; the browser pane downloads PDFs instead of rendering them');

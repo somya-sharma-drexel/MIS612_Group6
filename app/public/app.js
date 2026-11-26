@@ -299,7 +299,8 @@ async function viewRun(id) {
     h('div', { class: 'row' }, h('a', { class: 'btn secondary', href: `#/runs/${run.run_id}/log` }, 'Run log and cost'),
       run.status === 'returned' ? h('a', { class: 'btn', href: `#/runs/${run.run_id}/edit` }, 'Edit request') : null,
       run.status === 'failed' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/retry`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice('bad', errText(x))); viewRun(id); } }, 'Retry failed step') : null,
-      run.status === 'running' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/next`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice(x.body?.error?.code === 'STEP_NOT_IMPLEMENTED' ? 'info' : 'bad', errText(x))); else viewRun(id); } }, `Run step ${run.current_step}`) : null),
+      run.status === 'running' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/next`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice(x.body?.error?.code === 'STEP_NOT_IMPLEMENTED' ? 'info' : 'bad', errText(x))); else viewRun(id); } }, run.current_step === 10 ? 'Assemble final package' : `Run step ${run.current_step}`) : null,
+      run.package_ready ? h('a', { class: 'btn', href: `#/runs/${run.run_id}/package` }, 'Open final package') : null),
     msg);
   const banners = [];
   if (run.status === 'returned' && steps[1]?.current?.status === 'returned') {
@@ -317,7 +318,8 @@ async function viewRun(id) {
     h('div', {}, h('div', { class: 'row' }, h('h3', {}, s.name), badge(s.status), !s.implemented ? h('span', { class: 'muted' }, 'not part of this build yet') : null),
       s.current ? stepBody(s) : h('p', { class: 'muted' }, s.implemented ? 'Waiting.' : 'Waiting - not implemented in this build.'),
       s.current ? h('details', {}, h('summary', {}, 'Details (JSON)'), h('pre', {}, JSON.stringify(s.current.output, null, 2))) : null))));
-  show(`Run ${run.run_id}`, head, ...banners, run.status === 'awaiting_human' ? humanCheckpoint(open, decisions, id) : null,
+  if (run.status === 'completed') banners.push(notice('ok', h('strong', {}, 'Final package ready. '), 'Every number was checked against stored data. Open the final package to read, print or download it.'));
+  show(`Run ${run.run_id}`, head, ...banners, recoveryPanel(run, steps), run.status === 'awaiting_human' ? humanCheckpoint(open, decisions, id) : null,
     run.status === 'killed' && open.some(f => f.code === 'K3') &&
     ['compliance_reviewer', 'run_owner'].includes(state.user?.role) ? candidateStopReview(id) : null, open.length ? h('div', { class: 'card' }, h('h3', {}, 'Open flags'), h('ul', {}, open.map((f) => h('li', {}, `${f.code} (raised by step ${f.raised_by_step})${f.message ? ': ' + f.message : ''}`)))) : null, cards);
 }
@@ -400,6 +402,7 @@ function stepBody(s) {
   if (o && !o.kill && !o.error_code && M2_VIEW[s.step]) kids.push(...M2_VIEW[s.step](o, s.current));
   if (o && !o.kill && !o.error_code && M3_VIEW[s.step]) kids.push(...M3_VIEW[s.step](o, s.current));
   if(s.step===9 && o?.decisions) kids.push(h('p',{},`Human decisions recorded: ${o.decisions.length}.`));
+  if (s.step === 10 && o?.final_plan) kids.push(h('p', {}, o.one_page_summary.text), h('p', {}, `${Object.keys(o.final_plan.figures).length} figures were traced to stored values. `, h('a', { href: `#/runs/${o.run_summary.run_id}/package` }, 'Open the final package')));
   kids.push(h('p', { class: 'muted' }, `Attempts: ${s.attempts}. Tokens in/out: ${s.current.input_tokens}/${s.current.output_tokens}. Model: ${s.current.model_id ?? 'n/a'}.`));
   return h('div', {}, kids);
 }
@@ -452,6 +455,81 @@ const M2_VIEW = {
     h('p', {}, o.pay_effect_note)],
 };
 
+// ---------------------------------------------------------------- Run Owner recovery (K1 restart, K4 continuation)
+function recoveryPanel(run, steps) {
+  if (run.status !== 'killed' || state.user?.role !== 'run_owner') return null;
+  const kill = (run.kill_reason ?? '').slice(0, 2);
+  const msg = h('div', { 'aria-live': 'polite' });
+  const reason = h('input', { id: 'rec-reason', type: 'text', placeholder: 'Required reason (logged)' });
+  const go = async (path, body) => { const x = await api('POST', `/api/runs/${run.run_id}/${path}`, body); if (!x.ok) put(msg, notice('bad', errText(x))); else viewRun(run.run_id); };
+  if (kill === 'K2') return h('section', { class: 'card' }, h('h2', {}, 'Recovery'), h('p', {}, 'A K2 stop is terminal. This run cannot be restarted.'));
+  if (kill === 'K1') {
+    const from = h('select', { id: 'rec-step' }, steps.filter((s) => s.step <= run.current_step).map((s) => h('option', { value: s.step, selected: s.step === run.current_step }, `Step ${s.step}: ${s.name}`)));
+    return h('section', { class: 'card' }, h('h2', {}, 'Run Owner recovery: restart'),
+      h('p', { class: 'muted' }, 'After the underlying defect is fixed you may restart from the stopped step or an earlier one. Earlier accepted results are reused; later results are superseded and the history stays.'),
+      h('div', { class: 'field' }, h('label', { for: 'rec-step' }, 'Restart from'), from), h('div', { class: 'field' }, h('label', { for: 'rec-reason' }, 'Reason'), reason),
+      h('button', { onclick: () => go('restart', { from_step: Number(from.value), reason: reason.value }) }, 'Restart run'), msg);
+  }
+  if (kill === 'K4') {
+    const cap = h('input', { id: 'rec-cap', type: 'number', min: String(run.token_cap + 1), max: String(run.token_cap_max), step: '1', value: String(Math.min(run.token_cap_max, run.token_cap + 100000)) });
+    return h('section', { class: 'card' }, h('h2', {}, 'Run Owner recovery: continue with a higher cap'),
+      h('p', { class: 'muted' }, `This run used ${run.token_total.toLocaleString('en-US')} tokens against a cap of ${run.token_cap.toLocaleString('en-US')}. You may raise the cap for this run only, up to ${run.token_cap_max.toLocaleString('en-US')}. The change is logged and does not change the policy cap.`),
+      h('div', { class: 'field' }, h('label', { for: 'rec-cap' }, 'New per-run token cap'), cap), h('div', { class: 'field' }, h('label', { for: 'rec-reason' }, 'Reason'), reason),
+      h('button', { onclick: () => go('continue', { token_cap: Number(cap.value), reason: reason.value }) }, 'Continue run'), msg);
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- Final Package page (Section 13, 14A.7)
+const cellNode = (cell, figures) => {
+  if (cell == null) return '';
+  if (typeof cell === 'string') return cell;
+  if (cell.figure) { const f = figures[cell.figure]; return h('span', { class: 'fig' }, f?.display ?? '', h('span', { class: 'ref-tag' }, ` [${f?.ref}]`)); }
+  return cell.text ?? '';
+};
+function blockNode(b, figures) {
+  const c = (x) => cellNode(x, figures);
+  if (b.type === 'paragraph') return h('p', {}, b.text);
+  if (b.type === 'subheading') return h('h3', {}, b.text);
+  if (b.type === 'list') return h('ul', {}, b.items.map((i) => h('li', {}, c(i))));
+  if (b.type === 'notice') return h('div', { class: 'notice warn' }, b.text);
+  if (b.type === 'facts') return h('dl', { class: 'summary' }, b.rows.flatMap((r) => [h('dt', {}, r.label), h('dd', {}, c(r.value))]));
+  if (b.type === 'table') return h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, b.columns.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, b.rows.map((row) => h('tr', {}, row.map((x) => h('td', {}, c(x))))))));
+  return null;
+}
+async function viewPackage(id) {
+  const r = await api('GET', `/api/runs/${id}/package`);
+  if (!r.ok) return show('Final package', h('p', {}, h('a', { href: `#/runs/${id}` }, 'Back to tracker')), notice('info', errText(r)));
+  const { package: pkg, integrity } = r.body; const plan = pkg.final_plan; const figs = plan.figures; const rs = pkg.run_summary;
+  const root = h('article', { class: 'package' });
+  const status = h('span', { class: 'sr-note', 'aria-live': 'polite' });
+  const toggle = h('button', { class: 'secondary', 'aria-pressed': 'false', onclick: (e) => { const on = root.classList.toggle('show-refs'); e.target.setAttribute('aria-pressed', String(on)); } }, 'Show sources and calculations');
+  const bar = h('div', { class: 'row toolbar' }, h('a', { class: 'btn secondary', href: `#/runs/${id}` }, 'Back to tracker'),
+    h('button', { onclick: () => window.print() }, 'Print'),
+    h('a', { class: 'btn', href: `/api/runs/${id}/package.pdf`, target: '_blank', rel: 'noopener' }, 'Download PDF'),
+    h('button', { class: 'secondary', onclick: async () => { try { await navigator.clipboard.writeText(plan.copy_text); status.textContent = 'Posting copied.'; } catch { status.textContent = 'Copy is not available in this browser.'; } } }, 'Copy posting'),
+    toggle, status);
+  const approval = h('section', { class: 'card approval' }, h('h2', {}, `${plan.approval.status}`),
+    h('p', {}, `Final sign-off by ${plan.approval.role.replaceAll('_', ' ')} (${plan.approval.by}) on ${plan.approval.at}.`), h('p', { class: 'muted' }, `Reason: ${plan.approval.reason}`),
+    integrity?.verified ? h('p', {}, 'Integrity check passed: every figure equals its stored value.') : notice('bad', `Integrity check failed: ${(integrity?.errors ?? ['unknown']).join('; ')}`));
+  const cards = h('div', { class: 'grid cards' }, plan.cards.map((c) => h('div', { class: 'card stat' }, h('div', { class: 'muted' }, c.label), h('div', { class: 'stat-value' }, c.cells.flatMap((x, i) => [i ? c.sep : '', cellNode(x, figs)])))));
+  const summary = h('section', { class: 'card' }, h('h2', {}, 'One-page summary'), h('p', {}, pkg.one_page_summary.text));
+  const notices = plan.draft_notices.length ? notice('warn', `Draft policy files in use (team approval pending): ${plan.draft_notices.map((n) => n.id).join(', ')}. Treat cost and timeline figures as classroom estimates.`) : null;
+  const sections = plan.sections.map((s) => h('section', { class: 'card' }, h('h2', {}, `${s.number}. ${s.title}`), s.blocks.map((b) => blockNode(b, figs))));
+  const run = h('section', { class: 'card' }, h('h2', {}, 'Run summary'), h('dl', { class: 'summary' },
+    h('dt', {}, 'Tokens through Step 9'), h('dd', {}, `${rs.usage_through_step_9.token_total.toLocaleString('en-US')} (cap ${rs.usage_through_step_9.token_cap.toLocaleString('en-US')})`),
+    h('dt', {}, 'Cost'), h('dd', {}, `$${rs.usage_through_step_9.cost_usd.toFixed(4)}`), h('dt', {}, 'Audit log entries'), h('dd', {}, String(rs.log_entries)),
+    h('dt', {}, 'Human governance'), h('dd', {}, `${rs.human_governance.decisions} decision(s), ${rs.human_governance.governed_changes} governed change(s), ${rs.human_governance.text_edits} text edit(s)`),
+    h('dt', {}, 'Versions'), h('dd', {}, `App ${rs.versions.app}; Core Contract ${rs.versions.contract}`)),
+    h('p', { class: 'muted' }, `${rs.usage_through_step_9.note} `, h('a', { href: `#/runs/${id}/log` }, 'Open run log and cost')));
+  const appendix = h('section', { class: 'card appendix' }, h('h2', {}, 'Appendix: sources and calculations'),
+    plan.appendix.sources.length ? table(['ID', 'URL', 'Date', 'Evidence'], plan.appendix.sources.map((s) => [s.source_id, s.url, s.page_date ?? '', s.figure_or_quote])) : h('p', { class: 'muted' }, 'No web sources were registered.'),
+    table(['Calc', 'Formula', 'Inputs', 'Result'], plan.appendix.calculations.map((c) => [c.calc_id, c.formula, c.inputs_refs.join(', '), typeof c.result === 'object' ? `projected start ${c.result.projected_start}` : String(c.result)])),
+    h('p', { class: 'muted' }, `Knowledge-base versions: ${plan.appendix.kb_versions.join(', ')}.`));
+  put(root, approval, cards, summary, notices, sections, run, appendix, h('p', { class: 'muted advisory-foot' }, plan.advisory));
+  show(plan.title, bar, root);
+}
+
 // ---------------------------------------------------------------- log + cost, past runs, KB
 const table = (cols, rows) => h('table', {}, h('thead', {}, h('tr', {}, cols.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c ?? ''))))));
 async function viewLog(id) {
@@ -498,6 +576,7 @@ async function render() {
     if (route === 'new') return await viewNew();
     if (route === 'runs') return await viewRuns();
     if (parts[0] === 'runs' && parts[2] === 'log') return await viewLog(parts[1]);
+    if (parts[0] === 'runs' && parts[2] === 'package') return await viewPackage(parts[1]);
     if (parts[0] === 'runs' && parts[2] === 'edit') return await viewNew(parts[1]);
     if (parts[0] === 'runs' && parts[1]) return await viewRun(parts[1]);
     if (parts[0] === 'kb') return await viewKb(parts[1]);

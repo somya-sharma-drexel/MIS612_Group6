@@ -7,6 +7,7 @@ import { OrchestratorError } from '../orchestrator/errors.mjs';
 import { TransitionError, STEPS, REQUEST_FIELD_NAMES, ESCALATIONS } from '../../contracts/index.mjs';
 import { listFixtures } from '../kb/fixtures.mjs';
 import { extractFromText } from '../steps/step1/extract.mjs';
+import { packageToPdf } from '../export/package-pdf.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const MAX_BODY = 64 * 1024;
@@ -66,7 +67,8 @@ export function createApp(svc) {
     const flags = store.listFlags(r.run_id).map(flag => ({
       ...flag, decision_roles: ESCALATIONS[flag.code]?.decision_roles ?? [],
     }));
-    return { run: { ...summary(r), request: r.request, prompt_versions: r.prompt_versions },
+    return { run: { ...summary(r), request: r.request, prompt_versions: r.prompt_versions,
+        token_cap: orchestrator.effectiveCap(r.run_id), token_cap_max: config.tokenCapMax, package_ready: store.getCurrentResult(r.run_id, 10)?.status === 'completed' },
       steps, flags, decisions: store.listDecisions(r.run_id) };
   };
 
@@ -145,7 +147,7 @@ export function createApp(svc) {
     return { status: 200, body: {
       run: summary(r), log_entries: store.listLogs(r.run_id), sources: store.listSources(r.run_id), calculations: store.listCalculations(r.run_id), flags: store.listFlags(r.run_id),
       decisions: store.listDecisions(r.run_id), human_edits: store.listHumanEdits(r.run_id),
-      usage: { token_total: r.token_total, cost_usd: r.cost_usd, per_attempt: results.map((x) => ({ step: x.step, attempt: x.attempt, status: x.status, input_tokens: x.input_tokens, output_tokens: x.output_tokens, model_id: x.model_id })),
+      usage: { token_total: r.token_total, cost_usd: r.cost_usd, token_cap: orchestrator.effectiveCap(r.run_id), per_attempt: results.map((x) => ({ step: x.step, attempt: x.attempt, status: x.status, input_tokens: x.input_tokens, output_tokens: x.output_tokens, model_id: x.model_id })),
         sum_matches_total: results.reduce((s, x) => s + x.input_tokens + x.output_tokens, 0) === r.token_total },
     } };
   });
@@ -193,6 +195,38 @@ export function createApp(svc) {
     return { status: 200, body: detail(updated) };
   });
 
+  // ---- Step 10: final package (Section 13 Final Package page, FR-12) ----
+  const completedPackage = (r) => {
+    const result = store.getCurrentResult(r.run_id, 10);
+    if (!result || result.status !== 'completed') fail(404, 'PACKAGE_NOT_READY', 'The final package has not been assembled for this run yet.');
+    return result;
+  };
+  route('GET', '/api/runs/:id/package', async (req, m) => {
+    const u = requireUser(req); const r = visibleRun(u, m.id);
+    const result = completedPackage(r);
+    return { status: 200, body: { run: summary(r), package: result.output, assembled_at: result.finished_at, integrity: orchestrator.verifyPackage(r.run_id) } };
+  });
+  route('GET', '/api/runs/:id/package.pdf', async (req, m) => {
+    const u = requireUser(req); const r = visibleRun(u, m.id);
+    const result = completedPackage(r);
+    const integrity = orchestrator.verifyPackage(r.run_id);
+    if (!integrity?.verified) fail(409, 'PACKAGE_STALE', 'The stored package no longer matches the stored data it was built from, so no PDF was produced.');
+    const raw = packageToPdf(result.output, { integrity });
+    return { status: 200, raw, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="hiring-plan-${r.run_id}.pdf"` } };
+  });
+
+  // ---- Run Owner recovery (Section 14A.6): server-side role check lives in the orchestrator ----
+  route('POST', '/api/runs/:id/restart', async (req, m) => {
+    const u = requireUser(req); const r = visibleRun(u, m.id);
+    const b = await readJson(req);
+    return { status: 200, body: detail(orchestrator.restartAfterKill(r.run_id, u, { from_step: b?.from_step, reason: b?.reason })) };
+  });
+  route('POST', '/api/runs/:id/continue', async (req, m) => {
+    const u = requireUser(req); const r = visibleRun(u, m.id);
+    const b = await readJson(req);
+    return { status: 200, body: detail(orchestrator.continueAfterCap(r.run_id, u, { token_cap: b?.token_cap, reason: b?.reason })) };
+  });
+
   // ---- dispatcher ----
   function serveStatic(req, res, pathname) {
     const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '');
@@ -225,6 +259,10 @@ export function createApp(svc) {
         const m = r.re.exec(pathname);
         if (!m) continue;
         const out = await r.handler(req, m.groups ?? {});
+        if (out.raw) { // binary download (PDF)
+          res.writeHead(out.status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Length': out.raw.length, ...out.headers });
+          return res.end(out.raw);
+        }
         return send(res, out.status, out.body, out.headers);
       }
       const known = routes.some((r) => r.re.test(pathname));

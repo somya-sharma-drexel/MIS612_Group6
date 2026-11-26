@@ -87,6 +87,10 @@ export class Store {
     // signed runs). Before this rule the Run Owner lost sight of a signed-off run while it waited for Step 10.
     const d = this.db.prepare('SELECT 1 FROM decisions WHERE run_id = ? AND decided_by = ? LIMIT 1').get(run.run_id, user.username);
     if (d) return true;
+    // Anyone who acted on the run (the audit log records `asked_by` for every step, restart and continuation) keeps access,
+    // so a Run Owner who restarted or continued a stopped run can still follow it while it is `running`.
+    const acted = this.db.prepare('SELECT 1 FROM log_entries WHERE run_id = ? AND asked_by = ? LIMIT 1').get(run.run_id, user.username);
+    if (acted) return true;
     // The Run Owner always sees a signed-off run (running at Step 10) and completed runs.
     if (user.role === 'run_owner') {
       const signed = this.db.prepare(`SELECT 1 FROM decisions WHERE run_id = ? AND escalation_id = 'FINAL_SIGNOFF' LIMIT 1`).get(run.run_id);

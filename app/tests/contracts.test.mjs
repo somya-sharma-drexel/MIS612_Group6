@@ -104,7 +104,7 @@ test('persistence tables contain every frozen column (Section 21.9)', () => {
 });
 
 test('state machine: exactly the Section 6.1 transitions (closed is not in the enum; see CC-002)', () => {
-  const allowed = { created: ['running'], running: ['running', 'returned', 'awaiting_human', 'killed', 'failed'], returned: ['created'], awaiting_human: ['running'], completed: [], killed: ['running'], failed: ['running'] };
+  const allowed = { created: ['running'], running: ['running', 'returned', 'awaiting_human', 'completed', 'killed', 'failed'], returned: ['created'], awaiting_human: ['running'], completed: [], killed: ['running'], failed: ['running'] };
   for (const from of C.RUN_STATUS) for (const to of C.RUN_STATUS) {
     assert.equal(C.canTransition(from, to), allowed[from].includes(to), `${from} -> ${to}`);
   }

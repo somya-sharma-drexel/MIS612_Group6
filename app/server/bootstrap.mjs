@@ -25,10 +25,11 @@ import { createStep7 } from './steps/step7/index.mjs';
 import { step7MockResponder } from './steps/step7/mock.mjs';
 import { createStep8 } from './steps/step8/index.mjs';
 import { step8MockResponder } from './steps/step8/mock.mjs';
+import { createStep10, step10MockResponder } from './steps/step10/index.mjs';
 
 // `blocks` selects which member blocks register their steps (default: every block built so far). Platform tests
 // that exercise the bare Handoff A foundation with fake later steps pass blocks: ['M1'].
-export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3'] } = {}) {
+export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3', 'M1F'] } = {}) {
   const store = new Store(config.dbFile);
   const kb = loadKb(config.kbDir);
   const providers = createProviders(config);
@@ -61,7 +62,12 @@ export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3'] } = 
       orchestrator.registerStep(def);
     }
   }
-  // Member 1 final block: Step 10 not yet implemented.
+  // ---- Member 1 final block: Step 10 Package Assembler (needs every upstream block) ----
+  if (blocks.includes('M1F')) {
+    if (!blocks.includes('M2') || !blocks.includes('M3')) throw new Error('Step 10 requires the Member 2 and Member 3 blocks');
+    providers.mock.registerResponder(10, step10MockResponder());
+    orchestrator.registerStep(createStep10());
+  }
 
   return { config, store, kb, providers, logger, audit, orchestrator, auth, labor };
 }

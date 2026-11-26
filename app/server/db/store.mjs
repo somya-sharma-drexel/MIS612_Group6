@@ -83,11 +83,27 @@ export class Store {
     if (open.some((c) => this._routedTo(c, user.role))) return true;
     if (user.role === 'run_owner' && ['failed', 'killed', 'awaiting_human'].includes(run.status)) return true;
     if (run.status === 'killed' && run.kill_reason?.startsWith('K3:') && this._routedTo('K3', user.role)) return true;
-    if (run.status === 'completed') {
-      const d = this.db.prepare('SELECT 1 FROM decisions WHERE run_id = ? AND decided_by = ? LIMIT 1').get(run.run_id, user.username);
-      if (d) return true;
+    // Anyone who recorded a Step 9 decision or the final sign-off keeps access in every state (Section 14A.2: approved/
+    // signed runs). Before this rule the Run Owner lost sight of a signed-off run while it waited for Step 10.
+    const d = this.db.prepare('SELECT 1 FROM decisions WHERE run_id = ? AND decided_by = ? LIMIT 1').get(run.run_id, user.username);
+    if (d) return true;
+    // The Run Owner always sees a signed-off run (running at Step 10) and completed runs.
+    if (user.role === 'run_owner') {
+      const signed = this.db.prepare(`SELECT 1 FROM decisions WHERE run_id = ? AND escalation_id = 'FINAL_SIGNOFF' LIMIT 1`).get(run.run_id);
+      if (signed || run.status === 'completed') return true;
     }
     return false;
+  }
+
+  // ---- per-run token cap overrides (K4 continuation) ----
+  addCapOverride(run_id, { token_cap, set_by, reason }) {
+    this.db.prepare('INSERT INTO run_cap_overrides (run_id, token_cap, set_by, reason, set_at) VALUES (?, ?, ?, ?, ?)')
+      .run(run_id, token_cap, set_by, reason, utcNow());
+  }
+  listCapOverrides(run_id) { return this.db.prepare('SELECT * FROM run_cap_overrides WHERE run_id = ? ORDER BY seq').all(run_id); }
+  effectiveCap(run_id, defaultCap) {
+    const row = this.db.prepare('SELECT token_cap FROM run_cap_overrides WHERE run_id = ? ORDER BY seq DESC LIMIT 1').get(run_id);
+    return row ? row.token_cap : defaultCap;
   }
   _routedTo(code, role) {
     return this.routing?.[code]?.includes(role) ?? false;

@@ -72,3 +72,17 @@ Handoff B changed **no** frozen interface (`app/contracts/**` untouched). Shared
   to rerun from Step 9). The frozen registry is **not edited until M2 votes**; once she approves, Somya makes the registry/doc update with a version
   note and reruns the tests listed above.
 
+
+## CC-005 - Section 6.1 defines `completed` but no transition leads to it
+
+- **Requirement:** Section 6.1: `completed` = "Step 10 package persisted" (also FR-12, SC-1, Section 16.5 final gate). The same table lists the allowed next
+  states of `running` as `running, returned, awaiting_human, killed, failed` and of `awaiting_human` as `running` (for rerun/Step 10) and `closed`.
+  No state lists `completed` as a next state, so a run could never legally reach the spec's own end state.
+- **Why the frozen table cannot be satisfied as written:** persisting the Step 10 package must move the run to `completed`; `assertTransition` refuses
+  every route to it. Step 10 failed at its final commit with `ILLEGAL_TRANSITION` on the first end-to-end run.
+- **Change made (2026-11-26, Somya/M1 approved):** one additive transition, `running -> completed`, in `app/contracts/transitions.mjs`.
+  All other transitions, the status enum and every persisted field are unchanged. Step 10 runs while the run is `running` at step 10 after sign-off.
+- **Affected:** Step 10 (M1). No Member 2 or Member 3 behavior changes; no run status is added or renamed; existing runs need no migration.
+- **Tests to rerun:** `tests/contracts.test.mjs` (state-machine matrix, updated), `tests/final-package.test.mjs`, the full suite.
+- **Status:** **IMPLEMENTED, PENDING approval from M2 Jessica and M3 Fia** (Section 18.1 needs all three). If either objects, the alternative is routing
+  `awaiting_human -> completed`; that also changes the contract, so it needs the same approvals.

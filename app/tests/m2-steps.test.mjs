@@ -265,7 +265,7 @@ test('Run stores Member 2 prompt and KB versions (Section 9: old runs stay inter
   try {
     const { run } = app.orchestrator.createRun({ actor, request: validRequest(77) });
     const pv = app.store.getRun(run.run_id).prompt_versions;
-    assert.deepEqual(pv.prompts, { 1: 'KB-AGT-01-v1', 2: 'KB-AGT-02-v1', 3: 'KB-AGT-03-v1', 4: 'KB-AGT-04-v1', 5: 'KB-AGT-05-v1', 6: 'KB-AGT-06-v1', 7: 'KB-AGT-07-v1', 8: 'KB-AGT-08-v1' });
+    assert.deepEqual(pv.prompts, { 1: 'KB-AGT-01-v1', 2: 'KB-AGT-02-v1', 3: 'KB-AGT-03-v1', 4: 'KB-AGT-04-v1', 5: 'KB-AGT-05-v1', 6: 'KB-AGT-06-v1', 7: 'KB-AGT-07-v1', 8: 'KB-AGT-08-v1', 10: 'KB-AGT-10-v1' });
     for (const k of ['KB-COMP-v1', 'KB-SRC-v1', 'KB-SYN-v1', 'KB-LANG-v1', 'KB-COST-v1', app.labor.kbId]) assert.ok(pv.kb.includes(k), k);
   } finally { await app.close(); }
 });

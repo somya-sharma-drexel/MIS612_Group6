@@ -35,6 +35,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     // Spec O3 (RESOLVED): 500,000 total tokens for new runs under the current KB-COMP policy. KB-COMP (Member 2)
     // supersedes this default when it exists.
     tokenCap: int(env.HPG_TOKEN_CAP, 500000),
+    // Ceiling for a Run Owner's per-run K4 continuation (Section 14A.6 "configured maximum"; team decision: 750,000).
+    tokenCapMax: int(env.HPG_TOKEN_CAP_MAX, 750000),
     appVersion: readAppVersion(),
     envKeys: { anthropic: env.ANTHROPIC_API_KEY || '', openai: env.OPENAI_API_KEY || '' },
     sessionTtlMs: 8 * 60 * 60 * 1000,

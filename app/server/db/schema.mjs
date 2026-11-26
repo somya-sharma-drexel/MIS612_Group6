@@ -191,6 +191,22 @@ CREATE INDEX IF NOT EXISTS idx_log_run ON log_entries(run_id);
 CREATE INDEX IF NOT EXISTS idx_flags_run ON flags(run_id);
 `,
   },
+  {
+    // Member 1 final block (Section 14A.6): the Run Owner may continue a K4-stopped run with a logged per-run higher
+    // token cap. Additive support table; no frozen entity is touched. Append-only: the latest row is the effective cap.
+    version: 2,
+    sql: `
+CREATE TABLE IF NOT EXISTS run_cap_overrides (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL REFERENCES runs(run_id),
+  token_cap INTEGER NOT NULL CHECK (token_cap > 0),
+  set_by TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK (TRIM(reason) <> ''),
+  set_at TEXT NOT NULL
+);
+${appendOnly('run_cap_overrides')}
+`,
+  },
 ];
 
 export function migrate(db) {

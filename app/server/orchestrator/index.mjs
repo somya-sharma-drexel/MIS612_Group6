@@ -19,8 +19,10 @@ import { commitSources, commitCalculations, raiseFlags, buildTraceRegistry } fro
 import { ProviderError } from '../providers/errors.mjs';
 import { affectedStepsAfterHumanChange, normalizeChange, validateFinalSignoff, validateHumanDecision } from '../steps/step9/index.mjs';
 import { validateRequest } from '../steps/step1/validate.mjs';
+import { verifyPackageOutput } from '../steps/step10/index.mjs';
 
 const K3_REVIEW_ROLES = ['compliance_reviewer', 'run_owner'];
+const safeParse = (s) => { try { return JSON.parse(s); } catch { return s; } };
 
 function criticRerunSteps(target) {
   const rule = RERUN_ON_CHANGE[target];
@@ -203,6 +205,163 @@ export class Orchestrator {
     });
   }
 
+  // ---------------------------------------------------------------- recovery (Section 14A.6, Member 1 final block)
+  effectiveCap(run_id) { return this.store.effectiveCap(run_id, this.config.tokenCap); }
+
+  /** Persisted decisions with the governed E-code in `escalation_id` (the store keeps the internal F# episode key). */
+  decisionsWithCodes(run_id) {
+    const flags = this.store.listFlags(run_id);
+    return this.store.listDecisions(run_id).map(({ run_id: _run, ...d }) => ({
+      ...d,
+      flag_id: d.escalation_id,
+      escalation_id: flags.find((f) => f.flag_id === d.escalation_id)?.code ?? d.escalation_id,
+      new_value: typeof d.new_value === 'string' ? safeParse(d.new_value) : d.new_value ?? null,
+    }));
+  }
+
+  /** The request as downstream steps see it: Step 1's validated request plus any authorized Step 9 edits. */
+  effectiveRequest(run) {
+    const intake = this.accepted(run.run_id, 1)?.output;
+    const base = intake?.validated_request ? { ...intake.validated_request } : { ...run.request };
+    const edited = new Set(this.store.listHumanEdits(run.run_id).map((e) => e.section));
+    if (edited.has('requested_start_date')) base.requested_start_date = run.request.requested_start_date;
+    if (edited.has('pay_range')) { base.budget_min = run.request.budget_min; base.budget_max = run.request.budget_max; }
+    return base;
+  }
+
+  /** Everything Step 10 (and package verification) may read: accepted outputs, registers, decisions, usage. */
+  packageData(run_id) {
+    const run = this.store.getRun(run_id);
+    const steps = {};
+    for (let s = 1; s <= 9; s++) steps[s] = this.accepted(run_id, s)?.output ?? null;
+    const calcRecords = this.store.currentCalculations(run_id);
+    const kbInfo = {};
+    for (const id of run.prompt_versions?.kb ?? []) {
+      if (!this.kb.has(id)) continue;
+      const c = this.kb.get(id).content;
+      kbInfo[id] = c?.status ?? c?.approval_status ?? c?.planning?.approval_status ?? null;
+    }
+    const occupations = this.kb.has('KB-SYN-v1') ? this.kb.get('KB-SYN-v1').content.occupations : [];
+    return {
+      run: { run_id: run.run_id, created_at: run.created_at, created_by: run.created_by, test_case_id: run.test_case_id, prompt_versions: run.prompt_versions },
+      request: this.effectiveRequest(run), steps,
+      calcs: Object.fromEntries(calcRecords.map((c) => [c.calc_id, c.result])),
+      calcRecords: calcRecords.map(({ seq, run_id: _r, ...c }) => c),
+      flags: this.store.listFlags(run_id).map(({ run_id: _r, ...f }) => f),
+      decisions: this.decisionsWithCodes(run_id),
+      humanEdits: this.store.listHumanEdits(run_id).map(({ run_id: _r, ...e }) => e),
+      usage: this.usageLedger(run_id),
+      sources: this.store.listSources(run_id).map(({ run_id: _r, passed_tests_json, ...s }) => s),
+      kbInfo, socTitle: occupations.find((o) => o.soc === steps[2]?.soc_code)?.title ?? null,
+      logEntryCount: this.store.listLogs(run_id).length, appVersion: this.config.appVersion, contractVersion: CONTRACT_VERSION,
+    };
+  }
+
+  /** Integrity check of a stored Step 10 package against the stored data it was rendered from. */
+  verifyPackage(run_id) {
+    const result = this.store.getCurrentResult(run_id, 10);
+    if (!result || !['completed', 'passed'].includes(result.status)) return null;
+    const errors = verifyPackageOutput(result.output, this.packageData(run_id));
+    return { verified: errors.length === 0, errors };
+  }
+
+  /** Token/cost ledger from persisted step usage; `sum_matches_total` is the Section 17.3 reconciliation. */
+  usageLedger(run_id) {
+    const run = this.store.getRun(run_id);
+    const rows = this.store.listStepResults(run_id);
+    const sum = rows.reduce((s, r) => s + r.input_tokens + r.output_tokens, 0);
+    return {
+      token_total: run.token_total, cost_usd: run.cost_usd, token_cap: this.effectiveCap(run_id), sum_matches_total: sum === run.token_total,
+      per_attempt: rows.map((r) => ({ step: r.step, attempt: r.attempt, revision: r.revision, status: r.status, input_tokens: r.input_tokens, output_tokens: r.output_tokens, model_id: r.model_id })),
+    };
+  }
+
+  /** A finished step is retained when it pushes the run to the cap; the run then stops (K4) before the next call. */
+  enforceCapAfterStep(out, step, def, actor) {
+    if (out.replayed) return out;
+    const run = this.store.getRun(out.run.run_id);
+    const cap = this.effectiveCap(run.run_id);
+    if (run.status !== 'running' || run.token_total < cap) return out;
+    return this.store.tx(() => {
+      const reason = `Token cap reached after Step ${step} (${run.token_total} >= ${cap}). The finished Step ${step} output was kept; the Run Owner may continue with a higher cap.`;
+      raiseFlags(this.store, run.run_id, step, [{ code: 'K4', message: reason }]);
+      assertTransition('running', 'killed');
+      this.store.updateRun(run.run_id, { status: 'killed', kill_reason: `K4: ${reason}` });
+      this.audit.entry({ run_id: run.run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,
+        retrieved: { kill: 'K4', usage: run.token_total, cap, kept_step: step }, answer_summary: 'Run stopped: K4 (valid finished step retained).', flags_raised: ['K4'],
+        next_action: 'stop; Run Owner may continue with a higher per-run cap' });
+      return { ...out, run: this.store.getRun(run.run_id) };
+    });
+  }
+
+  requireRunOwner(actor, what) {
+    if (actor?.role !== 'run_owner') throw new OrchestratorError('FORBIDDEN', `Only the Run Owner can ${what}.`, 403);
+  }
+  requireReasonText(reason) {
+    if (typeof reason !== 'string' || !reason.trim()) throw new OrchestratorError('REASON_REQUIRED', 'A reason is required and is logged.', 400);
+    return reason.trim();
+  }
+
+  /**
+   * K1 recovery: after the underlying defect is fixed, only the Run Owner may restart from an allowed step (the stopped
+   * step or any earlier one) with a reason. Earlier accepted results are reused; later results are superseded (history stays).
+   */
+  restartAfterKill(run_id, actor, { from_step, reason } = {}) {
+    this.requireRunOwner(actor, 'restart a stopped run');
+    const why = this.requireReasonText(reason);
+    return this.store.tx(() => {
+      const run = this.mustRun(run_id);
+      if (run.status !== 'killed' || !run.kill_reason) throw new OrchestratorError('ILLEGAL_STATE', 'Only a stopped run can be restarted.', 409);
+      const kill = run.kill_reason.slice(0, 2);
+      if (kill === 'K2') throw new OrchestratorError('K2_TERMINAL', 'A K2 stop is terminal and cannot be restarted.', 409);
+      if (kill !== 'K1') throw new OrchestratorError('WRONG_RECOVERY', `A ${kill} stop is recovered through its own review or continuation, not a restart.`, 409);
+      if (!Number.isInteger(from_step) || from_step < 1 || from_step > run.current_step) {
+        throw new OrchestratorError('BAD_RESTART_STEP', `Choose a whole step from 1 to ${run.current_step} (the stopped step or an earlier one).`, 400);
+      }
+      const timestamp = utcNow(this.clock());
+      const cleared = [];
+      for (const flag of this.store.listFlags(run_id).filter((f) => f.status === 'open' && f.code === 'K1')) {
+        this.store.clearFlag(run_id, flag.flag_id, { cleared_by: actor.username, reason: why });
+        cleared.push(flag.code);
+      }
+      for (let s = from_step; s <= STEP_MAX; s++) this.store.clearCurrent(run_id, s);
+      assertTransition('killed', 'running');
+      this.store.updateRun(run_id, { status: 'running', current_step: from_step, kill_reason: null });
+      this.audit.entry({ run_id, step: from_step, agent: 'platform', timestamp, asked_by: actor.username,
+        retrieved: { recovery: 'K1_RESTART', from_step, stopped_at: run.current_step }, answer_summary: `Run Owner restarted a K1-stopped run from Step ${from_step}: ${why}`,
+        flags_cleared: cleared, next_action: `execute step ${from_step}` });
+      return this.store.getRun(run_id);
+    });
+  }
+
+  /** K4 recovery: only the Run Owner may continue with a logged higher per-run cap, never above the configured maximum. */
+  continueAfterCap(run_id, actor, { token_cap, reason } = {}) {
+    this.requireRunOwner(actor, 'continue a run stopped for its token cap');
+    const why = this.requireReasonText(reason);
+    return this.store.tx(() => {
+      const run = this.mustRun(run_id);
+      if (run.status !== 'killed' || !run.kill_reason?.startsWith('K4:')) throw new OrchestratorError('ILLEGAL_STATE', 'Only a run stopped for its token cap can be continued.', 409);
+      const current = this.effectiveCap(run_id);
+      const max = this.config.tokenCapMax;
+      if (!Number.isInteger(token_cap) || token_cap <= current || token_cap > max) {
+        throw new OrchestratorError('CAP_OUT_OF_RANGE', `Enter a whole number above the current cap (${current}) and at most ${max}.`, 400);
+      }
+      const timestamp = utcNow(this.clock());
+      const cleared = [];
+      for (const flag of this.store.listFlags(run_id).filter((f) => f.status === 'open' && f.code === 'K4')) {
+        this.store.clearFlag(run_id, flag.flag_id, { cleared_by: actor.username, reason: why });
+        cleared.push(flag.code);
+      }
+      this.store.addCapOverride(run_id, { token_cap, set_by: actor.username, reason: why });
+      assertTransition('killed', 'running');
+      this.store.updateRun(run_id, { status: 'running', kill_reason: null });
+      this.audit.entry({ run_id, step: run.current_step, agent: 'platform', timestamp, asked_by: actor.username,
+        retrieved: { recovery: 'K4_CONTINUE', previous_cap: current, new_cap: token_cap, max, usage: run.token_total },
+        answer_summary: `Run Owner continued a K4-stopped run with a per-run cap of ${token_cap}: ${why}`, flags_cleared: cleared, next_action: `execute step ${run.current_step}` });
+      return this.store.getRun(run_id);
+    });
+  }
+
   // ---------------------------------------------------------------- runs
   createRun({ actor, request, test_case_id = null, idempotencyKey = null }) {
     if (idempotencyKey) {
@@ -299,10 +458,17 @@ export class Orchestrator {
     }
     if (step !== run.current_step) throw new OrchestratorError('WRONG_STEP', `Run is at step ${run.current_step}, not step ${step}.`, 409);
 
+    // Optional deterministic precondition owned by the step (Step 10: signed off, not rejected, nothing open).
+    const refusal = def.precheck?.({
+      run, accepted: (s) => this.accepted(run_id, s), flags: this.store.listFlags(run_id), decisions: this.store.listDecisions(run_id),
+    });
+    if (refusal) throw new OrchestratorError(refusal.code, refusal.message, 409);
+
     if (!this.store.acquireLock(run_id, step)) throw new OrchestratorError('STEP_BUSY', `Step ${step} is already executing for this run.`, 409);
     try {
       if (run.status === 'created') this.store.tx(() => { assertTransition('created', 'running'); this.store.updateRun(run_id, { status: 'running' }); });
-      return await this.runAttempts(run_id, step, def, actor);
+      const out = await this.runAttempts(run_id, step, def, actor);
+      return this.enforceCapAfterStep(out, step, def, actor);
     } finally {
       this.store.releaseLock(run_id, step);
     }
@@ -348,7 +514,6 @@ export class Orchestrator {
 
   buildCtx(run, step, attempt, def, usage, validationErrors, revision = 1) {
     const orch = this;
-    const cap = this.config.tokenCap;
     const intake = this.accepted(run.run_id, 1)?.output;
     const editedFields = new Set(this.store.listHumanEdits(run.run_id).map(e => e.section));
     const validatedRequest = step > 1 && intake?.validated_request ? { ...intake.validated_request } : null;
@@ -374,10 +539,14 @@ export class Orchestrator {
       latestResult: (s) => { const r = orch.store.getLatestResult(run.run_id, s); return r ? structuredClone({ status: r.status, attempt: r.attempt, revision: r.revision, output: r.output }) : null; },
       registeredSources: () => orch.store.listSources(run.run_id).map(({ run_id, passed_tests_json, ...source }) => source),
       calculations: () => structuredClone(orch.store.currentCalculations(run.run_id)),
+      // Read-only view added for Step 10 (Member 1 final block): every persisted fact the package may use. Steps never write.
+      packageData: () => structuredClone(orch.packageData(run.run_id)),
       openFlags: () => orch.store.listFlags(run.run_id).filter((f) => f.status === 'open').map(({ flag_id, code, raised_by_step, message }) => ({ flag_id, code, raised_by_step, message })),
       kill: (id, reason, evidence) => { throw new KillError(id, reason, evidence); },
       async callModel(partial) {
-        // K4 pre-call guard (14A.6): total committed + in-attempt usage against the per-run cap.
+        // K4 pre-call guard (14A.6): total committed + in-attempt usage against the effective per-run cap
+        // (the policy cap, or the higher cap a Run Owner set when continuing this run).
+        const cap = orch.effectiveCap(run.run_id);
         const spent = orch.store.getRun(run.run_id).token_total + usage.input_tokens + usage.output_tokens;
         if (spent >= cap) throw new KillError('K4', `Token cap reached before call (${spent} >= ${cap}).`, { spent, cap });
         const envelope = buildRequestEnvelope({

@@ -1,0 +1,22 @@
+name: Member 3 Node 24 verification
+on:
+  push:
+    branches: [m3/verify-node24]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run app tests
+        working-directory: app
+        run: |
+          node --version
+          npm test

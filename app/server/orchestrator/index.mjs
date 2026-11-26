@@ -17,7 +17,7 @@ import { KillError, OrchestratorError, SchemaError } from './errors.mjs';
 import { costFor, PRICING_VERSION } from './pricing.mjs';
 import { commitSources, commitCalculations, raiseFlags, buildTraceRegistry } from '../registers/index.mjs';
 import { ProviderError } from '../providers/errors.mjs';
-import { affectedStepsAfterHumanChange, normalizeChange, validateFinalSignoff, validateHumanDecision } from '../steps/member3/human.mjs';
+import { affectedStepsAfterHumanChange, normalizeChange, validateFinalSignoff, validateHumanDecision } from '../steps/step9/index.mjs';
 import { validateRequest } from '../steps/step1/validate.mjs';
 
 const K3_REVIEW_ROLES = ['compliance_reviewer', 'run_owner'];

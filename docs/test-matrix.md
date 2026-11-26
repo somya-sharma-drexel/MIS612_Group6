@@ -75,3 +75,16 @@ Run: `cd app && npm test` -> tests 161 | pass 159 | fail 0 | todo 2 (both NOT YE
 | UI manual: first-run, Step 10 button, Final Package page (toggle, integrity strip), K4 recovery panel | PASS (manual, see HANDOFF_FINAL.md) | - |
 | Live provider (Anthropic/OpenAI) behavior | NOT YET APPLICABLE / UNVERIFIED | - |
 | PDF rendered in a real PDF viewer; print path in a real browser; screen readers | NOT YET APPLICABLE / UNVERIFIED | - |
+
+## Update: real provider adapters (Member 1)
+
+Run: `cd app && npm test` -> tests 178 | pass 176 | fail 0 | todo 2. All provider tests use local fake vendor servers; no test reaches the internet.
+
+| Area | Status | Where |
+|---|---|---|
+| Adapter request shape (headers, model, KB instruction, data-only user message, no sampling params, tools only on Steps 2/4/5/6/7) for Anthropic and OpenAI | PASS (against fake vendors) | `providers.test.mjs` |
+| Response parsing, JSON recovery, pause_turn resume, citations to source candidates, usage and cost accounting, refusal / cut-off / unparseable replies | PASS (against fake vendors) | `providers.test.mjs`, `providers-integration.test.mjs` |
+| Error mapping (auth, credit/quota, rate limit, model, bad request, outage, timeout, dropped connection) and retry behaviour inside the orchestrator | PASS (against fake vendors) | both files |
+| Full T2 run through the Anthropic adapter incl. Step 10, K4 cap on vendor usage numbers; OpenAI adapter inside the app | PASS (against fake vendors) | `providers-integration.test.mjs` |
+| A key never reaches the database, logs, API responses, package or PDF; test apps cannot reach the internet | PASS | `security.test.mjs`, `providers-integration.test.mjs` |
+| **Live Anthropic / OpenAI behaviour** (vendors accept the requests, web-search quality, real cost, latency) | **NOT YET APPLICABLE / UNVERIFIED** | needs a person's own key |

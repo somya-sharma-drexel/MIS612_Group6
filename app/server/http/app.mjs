@@ -8,6 +8,7 @@ import { TransitionError, STEPS, REQUEST_FIELD_NAMES, ESCALATIONS } from '../../
 import { listFixtures } from '../kb/fixtures.mjs';
 import { extractFromText } from '../steps/step1/extract.mjs';
 import { packageToPdf } from '../export/package-pdf.mjs';
+import { createRedactor } from '../logging/redact.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const MAX_BODY = 64 * 1024;
@@ -20,8 +21,12 @@ class HttpError extends Error {
 export function createApp(svc) {
   const { config, store, kb, providers, orchestrator, auth, logger } = svc;
 
+  // Defence in depth: a provider key (configured or pasted into request text and echoed by a posting) never leaves in an API
+  // response or the PDF. Only provider keys and key-shaped strings are redacted, NOT the demo password (a common word would
+  // otherwise corrupt legitimate text). '[REDACTED]' keeps JSON valid.
+  const keyRedactor = createRedactor(() => [config.envKeys.anthropic, config.envKeys.openai, ...Object.values(providers.memory.keys)].filter((k) => typeof k === 'string' && k.length >= 8));
   const send = (res, status, body, headers = {}) => {
-    const payload = JSON.stringify(body);
+    const payload = keyRedactor.redactString(JSON.stringify(body));
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
     res.end(payload);
   };
@@ -217,7 +222,7 @@ export function createApp(svc) {
     const result = completedPackage(r);
     const integrity = orchestrator.verifyPackage(r.run_id);
     if (!integrity?.verified) fail(409, 'PACKAGE_STALE', 'The stored package no longer matches the stored data it was built from, so no PDF was produced.');
-    const raw = packageToPdf(result.output, { integrity });
+    const raw = packageToPdf(JSON.parse(keyRedactor.redactString(JSON.stringify(result.output))), { integrity });
     return { status: 200, raw, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="hiring-plan-${r.run_id}.pdf"` } };
   });
 

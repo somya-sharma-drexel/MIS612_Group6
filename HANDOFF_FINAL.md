@@ -51,7 +51,7 @@ Not touched: `app/contracts/` other than the one transition; Steps 1-9 behavior;
 ## Automated test results (`cd app && npm test`, Node 24)
 
 ```
-tests 161 | pass 159 | fail 0 | cancelled 0 | skipped 0 | todo 2
+tests 178 | pass 176 | fail 0 | cancelled 0 | skipped 0 | todo 2
 ```
 - **PASS:** everything from Handoff A, B and C (unchanged), plus 31 new tests: Step 10 assembly and drift detection, summary rules, preconditions, concurrency and
   idempotency, authorization and visibility, PDF structure and text, K1/K2/K4 recovery, T1-T5, G1-G5, seams, demo seeder.
@@ -69,7 +69,7 @@ no reason -> inline error; with a reason -> run resumed at the stopped step, tok
 
 ## Known limitations and observations for the team
 
-1. **Live providers are not implemented or verified** (adapters are stubs; D2 open). Everything above is Mock-mode evidence.
+1. **Live providers are implemented but UNVERIFIED.** The Anthropic and OpenAI adapters exist (built-in fetch, no SDK) and are tested only against local fake vendors (DEC-51..59). Mock remains the default and all other evidence above is Mock-mode. Each person uses their own key locally (D2 settled for live calls); OpenAI needs `HPG_OPENAI_MODEL`; Claude prices are unverified estimates.
 2. **PDF and print** verified structurally and by text only (see above).
 3. **Step 3 (Jessica) copies the internal `reason_for_hire` into the public posting** ("Role context: ..."). Raised as REQ-5; not changed by Member 1.
 4. **T3 final posting still lists the locked biased preferred skills** (Step 3 may not edit locked skill sets; E6 sends it to a human). The package shows verdict

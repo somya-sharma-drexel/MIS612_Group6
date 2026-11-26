@@ -39,6 +39,13 @@ export function loadConfig(env = process.env, overrides = {}) {
     tokenCapMax: int(env.HPG_TOKEN_CAP_MAX, 750000),
     appVersion: readAppVersion(),
     envKeys: { anthropic: env.ANTHROPIC_API_KEY || '', openai: env.OPENAI_API_KEY || '' },
+    // Real-provider configuration (Decision O4: model ids and prices are configuration, never hard contract values).
+    anthropicModel: env.HPG_ANTHROPIC_MODEL || 'claude-opus-5-5',
+    openaiModel: env.HPG_OPENAI_MODEL || '',
+    anthropicBaseUrl: env.HPG_ANTHROPIC_BASE_URL || 'https://api.anthropic.com',
+    openaiBaseUrl: env.HPG_OPENAI_BASE_URL || 'https://api.openai.com',
+    providerTimeoutMs: int(env.HPG_PROVIDER_TIMEOUT_MS, 240000),
+    webSearchMaxUses: int(env.HPG_WEB_SEARCH_MAX_USES, 5),
     sessionTtlMs: 8 * 60 * 60 * 1000,
     ...overrides,
   };

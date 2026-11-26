@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { makeApp, validRequest } from './helpers.mjs';
 import { createRedactor } from '../server/logging/redact.mjs';
 import { createLogger } from '../server/logging/index.mjs';
+import { startFakeVendor, claudeError } from './fake-vendor.mjs';
 
 const KEY = 'sk-ant-api03-ZZZZ1234567890abcdefSECRET';
 
@@ -78,25 +79,38 @@ test('Mock mode works with no provider key anywhere in the environment', async (
   } finally { await app.close(); }
 });
 
-test('real-provider adapters are behind the boundary, NOT implemented, labelled unverified, and fail cleanly after one attempt', async () => {
-  const app = await makeApp();
+test('real-provider adapters: implemented but UNVERIFIED, no key = one clear failed attempt, a rejected key never leaks, nothing reaches the internet', async () => {
+  const vendor = await startFakeVendor(() => claudeError(401, 'authentication_error', 'invalid x-api-key'));
+  const app = await makeApp({ overrides: { anthropicBaseUrl: vendor.url } });
   try {
     const cookie = await app.login('run_owner');
     const view = (await app.api('GET', '/api/settings/provider', { cookie })).body;
-    assert.deepEqual(view.providers.map((p) => [p.name, p.implemented, p.verified]), [['mock', true, true], ['anthropic', false, false], ['openai', false, false]]);
+    assert.deepEqual(view.providers.map((p) => [p.name, p.implemented, p.verified]), [['mock', true, true], ['anthropic', true, false], ['openai', true, false]], 'live adapters exist but are never marked verified');
     await app.api('POST', '/api/settings/provider', { cookie, body: { provider: 'anthropic' } });
     const noKey = await app.api('POST', '/api/runs', { cookie, body: { request: validRequest() } });
     assert.equal(noKey.status, 502);
     assert.equal(app.store.listStepResults(noKey.body.run.run_id, 1).length, 1, 'non-retryable: one attempt');
     assert.equal(app.store.listStepResults(noKey.body.run.run_id, 1)[0].output.error_code, 'NO_API_KEY');
+    assert.equal(vendor.requests.length, 0, 'no request is sent without a key');
     const shown = (await app.api('GET', `/api/runs/${noKey.body.run.run_id}`, { cookie })).body.run;
     assert.deepEqual([shown.status, shown.last_failure.step, shown.last_failure.code], ['failed', 1, 'NO_API_KEY'], 'the tracker is told why the run failed');
     assert.match(shown.last_failure.message, /anthropic/i);
     await app.api('POST', '/api/settings/provider', { cookie, body: { key_for: 'anthropic', api_key: KEY } });
     const withKey = await app.api('POST', '/api/runs', { cookie, body: { request: validRequest() } });
-    assert.equal(app.store.listStepResults(withKey.body.run.run_id, 1)[0].output.error_code, 'PROVIDER_NOT_IMPLEMENTED');
-    assert.ok(!JSON.stringify(app.store.listStepResults(withKey.body.run.run_id)).includes('ZZZZ'));
+    assert.equal(withKey.status, 502);
+    assert.equal(app.store.listStepResults(withKey.body.run.run_id, 1)[0].output.error_code, 'PROVIDER_AUTH_FAILED', 'a rejected key is a clear, non-retried failure');
+    assert.equal(vendor.requests.length, 1);
+    assert.equal(vendor.requests[0].headers['x-api-key'], KEY, 'the key goes to the vendor and nowhere else');
+    const leaks = [JSON.stringify(app.store.listStepResults(withKey.body.run.run_id)), JSON.stringify(app.store.listLogs(withKey.body.run.run_id)), withKey.text];
+    for (const l of leaks) assert.ok(!l.includes('ZZZZ'), 'no key in the run record, audit log or response');
     await app.api('POST', '/api/settings/provider', { cookie, body: { provider: 'mock' } });
+  } finally { await app.close(); await vendor.close(); }
+});
+
+test('test safety: by default the app under test points both vendors at a closed loopback port, so no test can reach the internet', async () => {
+  const app = await makeApp();
+  try {
+    for (const u of [app.config.anthropicBaseUrl, app.config.openaiBaseUrl]) assert.match(u, /^http:\/\/127\.0\.0\.1:\d+$/, u);
   } finally { await app.close(); }
 });
 

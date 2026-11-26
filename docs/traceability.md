@@ -18,7 +18,7 @@
 | 14A.2 | Personas, hashed passwords, server sessions, visibility | `server/auth/`, `store.canView` | `auth.test.mjs` |
 | 14A.3 | Guided form, review-before-submit, prefill, scope screen, returned form reopens highlighted | `public/app.js`, `steps/step1/extract.mjs`, `scope.mjs` | `scope.test.mjs`, manual |
 | 14A.6 | Retry order, no-credit stop, usage on failure, K4 | orchestrator | `orchestration.test.mjs` |
-| 14A.8 | Verified vs unverified | `docs/test-matrix.md`, provider stubs labelled `verified:false` | `security.test.mjs` |
+| 14A.8 | Verified vs unverified | `docs/test-matrix.md`, provider adapters implemented and labelled `verified:false` | `security.test.mjs`, `providers.test.mjs`, `providers-integration.test.mjs` |
 | 15.4, 21.12-21.15 | Immutable interfaces, handoff evidence | `contracts/`, `HANDOFF_A.md`, `docs/` | review |
 | 7, 21.2, 21.4, FR-01, FR-03 | Step 1 intake, return, flags | `server/steps/step1/` | `step1.test.mjs`, `handoff-a.test.mjs` |
 | 17.1 T1-T5, 17.2 G1-G5 | Canonical fixtures | `app/kb/KB-TEST-v1.json` | `kb.test.mjs`, `step1.test.mjs`, `handoff-a.test.mjs` |

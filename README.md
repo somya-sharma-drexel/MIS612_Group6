@@ -31,7 +31,7 @@ npm start
 ```
 
 Open http://127.0.0.1:3000. On first run (no `HPG_DEMO_PASSWORD`), set the shared demo password on the sign-in screen
-(only possible from the same machine). Mock mode is the default and needs no AI key.
+(only possible from the same machine). Mock mode is the default and needs no AI key. To try a live model with your own key see [SETUP.md](SETUP.md) section 8 (implemented, unverified).
 
 ## Layout
 

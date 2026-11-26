@@ -45,7 +45,8 @@ function renderShell(route) {
     const active = href === '#/' ? route === '' : route.startsWith(href.slice(2));
     nav.append(h('a', { href, 'aria-current': active ? 'page' : null }, label));
   }
-  who.append(h('span', {}, `${state.user.display_name} (${state.user.role.replaceAll('_', ' ')})`),
+  who.append(h('span', { class: 'provider-tag', title: 'AI provider used for new steps (change it on the sign-in screen)' }, `Provider: ${state.provider ?? 'mock'}`),
+    h('span', {}, `${state.user.display_name} (${state.user.role.replaceAll('_', ' ')})`),
     h('button', { class: 'secondary', onclick: async () => { await api('POST', '/api/auth/logout', {}); state.user = null; location.hash = '#/signin'; render(); } }, 'Sign out'));
 }
 function show(title, ...content) {
@@ -94,7 +95,7 @@ async function viewSignIn() {
 function providerCard(view) {
   const out = h('div', { 'aria-live': 'polite' });
   if (!view) return h('section', { class: 'card' }, h('h2', {}, 'AI provider'), h('p', { class: 'muted' }, 'Provider settings are unavailable until you sign in.'));
-  const sel = h('select', { id: 'prov' }, view.providers.map((p) => h('option', { value: p.name, selected: p.name === view.provider }, `${p.name}${p.implemented ? '' : ' (not implemented, unverified)'}`)));
+  const sel = h('select', { id: 'prov' }, view.providers.map((p) => h('option', { value: p.name, selected: p.name === view.provider }, `${p.name}${p.verified ? '' : ' (live, unverified)'}${p.model && p.name !== 'mock' ? ` - ${p.model}` : ''}`)));
   const keyFor = h('select', { id: 'key-for' }, ['anthropic', 'openai'].map((n) => h('option', { value: n }, n)));
   const key = h('input', { id: 'api-key', type: 'password', autocomplete: 'off', placeholder: 'Paste a key (memory only)' });
   const status = () => `Keys on the server: anthropic ${view.keys.anthropic.configured ? 'set (' + view.keys.anthropic.source + ')' : 'not set'}, openai ${view.keys.openai.configured ? 'set (' + view.keys.openai.source + ')' : 'not set'}.`;
@@ -105,7 +106,7 @@ function providerCard(view) {
     view = r.body; stat.textContent = status(); out.append(notice('ok', 'Provider settings updated.'));
   };
   return h('section', { class: 'card' }, h('h2', {}, 'AI provider'),
-    h('p', { class: 'muted' }, 'Mock is the default and needs no key. Keys you enter here are held in server memory only and disappear when the server restarts; the key is never shown again. Real-provider adapters are not implemented in this build.'),
+    h('p', { class: 'muted' }, 'Mock is the default and needs no key. Keys you enter here are held in server memory only and disappear when the server restarts; the key is never shown again. Anthropic and OpenAI are implemented but unverified against the live services: use your own key (never share one), fictional data only, and expect real cost. The key stays on this machine; the request details are sent to the vendor you choose.'),
     h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { for: 'prov' }, 'Provider'), sel), h('button', { class: 'secondary', onclick: () => call({ provider: sel.value }) }, 'Use provider')),
     h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { for: 'key-for' }, 'Key for'), keyFor), h('div', { class: 'field' }, h('label', { for: 'api-key' }, 'API key'), key),
       h('button', { class: 'secondary', onclick: async () => { const v = key.value; key.value = ''; await call({ key_for: keyFor.value, api_key: v }); } }, 'Save key (memory only)'),
@@ -312,10 +313,16 @@ async function viewRun(id) {
   if (run.status === 'killed') banners.push(notice('bad', h('strong', {}, 'Run stopped. '), KILL_TEXT[(run.kill_reason ?? '').slice(0, 2)] ?? run.kill_reason, h('div', { class: 'muted' }, run.kill_reason)));
   if (run.status === 'failed') {
     const lf = run.last_failure;
-    const providerIssue = ['PROVIDER_NOT_IMPLEMENTED', 'NO_API_KEY'].includes(lf?.code);
+    const hints = {
+      NO_API_KEY: 'No API key is set for the selected provider. Set it in app/.env (ANTHROPIC_API_KEY or OPENAI_API_KEY) or enter your own key on the sign-in screen, or choose "mock" there. Then retry the failed step.',
+      PROVIDER_AUTH_FAILED: 'The provider rejected the key. Check or replace your own key on the sign-in screen (or choose "mock"), then retry the failed step.',
+      PROVIDER_NO_CREDIT: 'The provider account has no usable credit or hit a spend limit. Add credit (or choose "mock"), then retry the failed step.',
+      NO_MODEL_CONFIGURED: 'No model id is configured for OpenAI. Set HPG_OPENAI_MODEL in app/.env to a model your account can use, restart, then retry the failed step.',
+      PROVIDER_MODEL_UNAVAILABLE: 'The configured model is not available to this account. Change HPG_ANTHROPIC_MODEL / HPG_OPENAI_MODEL, restart, then retry the failed step.',
+      PROVIDER_REFUSAL: 'The model declined this request. The run is saved; you can retry the failed step.',
+    };
     banners.push(notice('bad', h('strong', {}, `Step ${lf?.step ?? run.current_step} failed${lf?.code ? ` (${lf.code})` : ''}. `), lf?.message ? `${lf.message} ` : '',
-      providerIssue ? 'This build only runs in Mock mode. Sign out, choose "mock" under AI provider on the sign-in screen, sign in again, then retry the failed step.'
-        : 'It failed after the allowed attempts. The run is saved; you can retry the failed step.'));
+      hints[lf?.code] ?? 'It failed after the allowed attempts. The run is saved; you can retry the failed step.'));
   }
   const next = steps.find((x) => x.step === run.current_step);
   if (run.status === 'running' && next && !next.implemented) banners.push(notice('info', `Steps 1 to ${run.current_step - 1} are done and saved. Step ${run.current_step} onward is not part of this build yet, so the run waits here.`));
@@ -573,6 +580,7 @@ async function viewKb(id) {
 async function render() {
   const route = location.hash.replace(/^#\/?/, '');
   if (!state.user) { const st = await api('GET', '/api/auth/status'); state.auth = st.body; state.user = st.body?.user ?? null; }
+  if (state.user) { const hz = await api('GET', '/api/health'); state.provider = hz.body?.provider; }
   renderShell(route);
   if (!state.user) { if (route !== 'signin') location.hash = '#/signin'; return viewSignIn(); }
   const parts = route.split('/');

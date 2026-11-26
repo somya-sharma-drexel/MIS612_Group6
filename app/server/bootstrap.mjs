@@ -32,7 +32,7 @@ import { createStep10, step10MockResponder } from './steps/step10/index.mjs';
 export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3', 'M1F'] } = {}) {
   const store = new Store(config.dbFile);
   const kb = loadKb(config.kbDir);
-  const providers = createProviders(config);
+  const providers = createProviders(config, { kb });
   const logger = createLogger({ getSecrets: () => collectSecrets(config, providers.memory) });
   const audit = createAuditLog(store, logger);
   const orchestrator = new Orchestrator({ store, kb, providers, audit, logger, config, clock });

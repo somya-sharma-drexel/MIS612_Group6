@@ -41,11 +41,16 @@ See [.env.example](.env.example). `app/.env` is read at startup if present and d
 |---|---|---|
 | `HPG_PORT` / `HPG_HOST` | 3000 / 127.0.0.1 | Binding beyond loopback is a classroom/local-demo risk: provider settings then require a signed-in run owner. |
 | `HPG_DEMO_PASSWORD` | unset | Seeds hashed passwords on first start only. |
-| `HPG_PROVIDER` | mock | `anthropic`/`openai` adapters are **not implemented / unverified** in Handoff A. |
+| `HPG_PROVIDER` | mock | `mock` (default, no key) / `anthropic` / `openai`. The live adapters are implemented but **unverified** (see section 8). The provider can also be switched on the sign-in screen (memory only, resets on restart). |
 | `HPG_TOKEN_CAP` | 500000 | Per-run K4 cap (Decision O3). |
 | `HPG_TOKEN_CAP_MAX` | 750000 | Highest per-run cap a Run Owner may set when continuing a K4-stopped run. |
 | `HPG_DATA_DIR` | `app/data` | Runtime databases live here. |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | unset | Server-side only; never logged or returned. UI-entered keys are memory-only. |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | unset | **Your own key.** Server-side only; never logged or returned. UI-entered keys are memory-only. |
+| `HPG_ANTHROPIC_MODEL` | claude-opus-5-5 | Model id (configuration, Decision O4). |
+| `HPG_OPENAI_MODEL` | unset | No default: set a model id your OpenAI account can use, or OpenAI runs fail with `NO_MODEL_CONFIGURED`. |
+| `HPG_ANTHROPIC_BASE_URL` / `HPG_OPENAI_BASE_URL` | vendor URLs | Only for proxies or tests. |
+| `HPG_PROVIDER_TIMEOUT_MS` | 240000 | Per vendor call. |
+| `HPG_WEB_SEARCH_MAX_USES` | 5 | Max web searches per research step (Anthropic). |
 
 Reset local state by stopping the server and deleting `app/data/hpg.db*`.
 
@@ -86,3 +91,19 @@ cd app
 node tools/seed-demo-runs.mjs
 ```
 The runs are stored in `app/data/hpg.db` (gitignored, local only); each package is integrity-verified when created.
+
+## 8. Using a live AI provider (optional, your own key)
+
+Mock mode is the default and is what every automated test uses. To try a real model on your own machine:
+
+1. Get your own API key from Anthropic or OpenAI. **Each person uses their own key locally; do not share a key, paste it into chat, or commit it.**
+2. Put it in `app/.env` (gitignored), for example `ANTHROPIC_API_KEY=...` and `HPG_PROVIDER=anthropic`, then restart `npm start`.
+   Or leave `.env` alone, open the sign-in screen, choose the provider, paste the key and press **Save key (memory only)**; it disappears when the server restarts.
+3. For OpenAI also set `HPG_OPENAI_MODEL` to a model id your account can use (there is deliberately no default). The Anthropic model defaults to `claude-opus-5-5` and can be changed with `HPG_ANTHROPIC_MODEL`.
+4. The header shows **Provider: ...**. Create a run as usual. If a step fails, the run page now says why (missing key, rejected key, no credit, no model configured) and what to do; fix it and press **Retry failed step**.
+
+Things to know:
+- **Real cost.** Every step is a paid call: a full run is roughly a dozen calls, plus web searches on Steps 2, 4, 5, 6 and 7. The per-run token cap (default 500,000; the Run Owner can raise it to 750,000) still applies. Cost shown in the app is an **estimate** from price rows marked unverified; OpenAI has no price row, so its cost shows as 0.
+- **Fictional data only.** The request details are sent to the vendor you choose.
+- **Unverified.** The adapters are tested only against local fake servers, so request shapes, web-search behaviour, citation quality and real costs are **not verified against the live services**. Treat the first live runs as a trial and report problems.
+- Web search is used only on Steps 2, 4, 5, 6 and 7, and every web source still passes the application's own source-fitness checks.

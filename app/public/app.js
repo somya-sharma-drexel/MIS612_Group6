@@ -310,7 +310,13 @@ async function viewRun(id) {
     banners.push(notice('warn', h('strong', {}, 'Step 1 returned this request. Step 2 did not run.'), h('ul', {}, (out?.flags ?? []).map((f) => h('li', {}, f.message)))));
   }
   if (run.status === 'killed') banners.push(notice('bad', h('strong', {}, 'Run stopped. '), KILL_TEXT[(run.kill_reason ?? '').slice(0, 2)] ?? run.kill_reason, h('div', { class: 'muted' }, run.kill_reason)));
-  if (run.status === 'failed') banners.push(notice('bad', 'A step failed after automatic retries. The run is saved; you can retry the failed step.'));
+  if (run.status === 'failed') {
+    const lf = run.last_failure;
+    const providerIssue = ['PROVIDER_NOT_IMPLEMENTED', 'NO_API_KEY'].includes(lf?.code);
+    banners.push(notice('bad', h('strong', {}, `Step ${lf?.step ?? run.current_step} failed${lf?.code ? ` (${lf.code})` : ''}. `), lf?.message ? `${lf.message} ` : '',
+      providerIssue ? 'This build only runs in Mock mode. Sign out, choose "mock" under AI provider on the sign-in screen, sign in again, then retry the failed step.'
+        : 'It failed after the allowed attempts. The run is saved; you can retry the failed step.'));
+  }
   const next = steps.find((x) => x.step === run.current_step);
   if (run.status === 'running' && next && !next.implemented) banners.push(notice('info', `Steps 1 to ${run.current_step - 1} are done and saved. Step ${run.current_step} onward is not part of this build yet, so the run waits here.`));
   const open = flags.filter((f) => f.status === 'open');

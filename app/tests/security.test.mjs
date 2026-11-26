@@ -89,6 +89,9 @@ test('real-provider adapters are behind the boundary, NOT implemented, labelled 
     assert.equal(noKey.status, 502);
     assert.equal(app.store.listStepResults(noKey.body.run.run_id, 1).length, 1, 'non-retryable: one attempt');
     assert.equal(app.store.listStepResults(noKey.body.run.run_id, 1)[0].output.error_code, 'NO_API_KEY');
+    const shown = (await app.api('GET', `/api/runs/${noKey.body.run.run_id}`, { cookie })).body.run;
+    assert.deepEqual([shown.status, shown.last_failure.step, shown.last_failure.code], ['failed', 1, 'NO_API_KEY'], 'the tracker is told why the run failed');
+    assert.match(shown.last_failure.message, /anthropic/i);
     await app.api('POST', '/api/settings/provider', { cookie, body: { key_for: 'anthropic', api_key: KEY } });
     const withKey = await app.api('POST', '/api/runs', { cookie, body: { request: validRequest() } });
     assert.equal(app.store.listStepResults(withKey.body.run.run_id, 1)[0].output.error_code, 'PROVIDER_NOT_IMPLEMENTED');

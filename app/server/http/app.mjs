@@ -52,6 +52,11 @@ export function createApp(svc) {
     created_by: r.created_by, created_at: r.created_at, test_case_id: r.test_case_id, token_total: r.token_total, cost_usd: r.cost_usd,
     kill_reason: r.kill_reason, open_flags: store.listFlags(r.run_id).filter((f) => f.status === 'open').map((f) => f.code),
   });
+  // Why a failed run failed (machine code + message from the last failed attempt), so the tracker can say so.
+  const lastFailure = (r) => {
+    const x = store.getLatestResult(r.run_id, r.current_step);
+    return x?.status === 'failed' ? { step: x.step, code: x.output?.error_code ?? null, message: x.output?.message ?? null } : null;
+  };
   const detail = (r) => {
     const locked = new Set(store.lockedSteps(r.run_id));
     const steps = Object.entries(STEPS).map(([n, s]) => {
@@ -68,7 +73,8 @@ export function createApp(svc) {
       ...flag, decision_roles: ESCALATIONS[flag.code]?.decision_roles ?? [],
     }));
     return { run: { ...summary(r), request: r.request, prompt_versions: r.prompt_versions,
-        token_cap: orchestrator.effectiveCap(r.run_id), token_cap_max: config.tokenCapMax, package_ready: store.getCurrentResult(r.run_id, 10)?.status === 'completed' },
+        token_cap: orchestrator.effectiveCap(r.run_id), token_cap_max: config.tokenCapMax, package_ready: store.getCurrentResult(r.run_id, 10)?.status === 'completed',
+        last_failure: r.status === 'failed' ? lastFailure(r) : null },
       steps, flags, decisions: store.listDecisions(r.run_id) };
   };
 

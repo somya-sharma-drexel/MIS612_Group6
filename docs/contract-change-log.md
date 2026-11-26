@@ -21,7 +21,8 @@ each before the affected later block starts. Do not silently reinterpret.
   an additive merge (21.3 + `usage`, `diagnostics`, `flags_cleared_requests`).
 - **Affected:** every step's agent interface (M2, M3, final M1); mock/real adapters.
 - **Tests to rerun on any change:** `tests/contracts.test.mjs` (envelope), `tests/orchestration.test.mjs`, `tests/handoff-a.test.mjs`.
-- **Status:** OPEN - needs all three members.
+- **Status:** **RESOLVED 2026-11-26 - option A.** Votes: M1 Somya `A`, M2 Jessica `A`, M3 Fia `A` (all three, Section 18.1). Section 21.3 is
+  authoritative; Appendix B is informative only. No code change; contract version stays v1.1.
 
 ## CC-002 - Section 6.1 allows a `closed` run state that is not in the frozen enum (21.1)
 
@@ -35,7 +36,9 @@ each before the affected later block starts. Do not silently reinterpret.
   run, or add `closed` to the enum via Section 18.1 with a version bump) **before Member 3 builds Step 9 human reject / K3 confirm**.
 - **Affected:** Member 3 (Step 9, K3 review), Member 1 final recovery wiring.
 - **Tests to rerun:** `tests/contracts.test.mjs` (state machine), any Step 9 reject tests.
-- **Status:** OPEN - blocks Member 3's human-reject work only.
+- **Status:** **RESOLVED 2026-11-26 - option A.** Votes: M1 Somya `A`, M2 Jessica `A`, M3 Fia `A` (all three, Section 18.1). The run-status enum is
+  unchanged (no `closed`). A Step 9 rejection is a recorded decision that keeps the run at `awaiting_human` and blocks sign-off; a confirmed K3
+  stays `killed` (DEC-34). Step 10 must refuse to assemble a rejected run.
 
 ## CC-003 - Request fields `required` column partially lost in the PDF text layer (informational)
 
@@ -64,4 +67,8 @@ Handoff B changed **no** frozen interface (`app/contracts/**` untouched). Shared
 - **Tests to rerun on any change:** `tests/member3-integration.test.mjs` (E1 and E7 change tests), `tests/m2-steps.test.mjs`, `tests/contracts.test.mjs`.
 - **Status:** OPEN - needs all three members (Section 18.1). Until approved, the seam "9 pay/start changes rerun affected steps" is
   demonstrated against the behavior above, not against the literal frozen chain.
+- **Votes (2026-11-26):** M3 Fia (proposer) = amend the registry. **M1 Somya = approve option 1 (amend `RERUN_ON_CHANGE` / Section 21.10 so a Step 9
+  budget change reruns 2 -> 3 -> 4, then 5/6/7 as needed, then 8).** M2 Jessica = **pending** (her Steps 2-5 are what rerun; she must confirm Step 2 is safe
+  to rerun from Step 9). The frozen registry is **not edited until M2 votes**; once she approves, Somya makes the registry/doc update with a version
+  note and reruns the tests listed above.
 

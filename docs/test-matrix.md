@@ -88,3 +88,17 @@ Run: `cd app && npm test` -> tests 178 | pass 176 | fail 0 | todo 2. All provide
 | Full T2 run through the Anthropic adapter incl. Step 10, K4 cap on vendor usage numbers; OpenAI adapter inside the app | PASS (against fake vendors) | `providers-integration.test.mjs` |
 | A key never reaches the database, logs, API responses, package or PDF; test apps cannot reach the internet | PASS | `security.test.mjs`, `providers-integration.test.mjs` |
 | **Live Anthropic / OpenAI behaviour** (vendors accept the requests, web-search quality, real cost, latency) | **NOT YET APPLICABLE / UNVERIFIED** | needs a person's own key |
+
+## Shared demo snapshot (`tests/demo-state.test.mjs`, Mock provider, in-memory/temp databases)
+
+| Area | Status |
+|---|---|
+| Round trip into a fresh database: identical package data, verified package, visibility, PDF renders | PASS |
+| Three-person sequence (A -> B -> C) and importing C's file back into A as a continuation; same file twice is a no-op | PASS |
+| Divergence refused (different history, local copy ahead, different run with the same id) with nothing changed | PASS |
+| Tampered / malformed files refused (value, row hash, digest, missing table, extra field, bad enums with forged seal, dangling pointer, duplicate run, unsupported format/contract/schema) | PASS |
+| Keys refused at export (key-shaped text and configured secrets); clean runs still exportable with `--run` | PASS |
+| Dry run changes nothing; all-or-nothing rollback on a late database rejection | PASS |
+| Contents: run data only, deterministic, no users/sessions/settings/keys, no `seq` | PASS |
+| CLI end to end on temp data dirs: seed, export, import, verify, re-import, tampered file, missing file, usage, empty database | PASS |
+| Hand-over with the LIVE providers (their key, real cost, real output) | NOT YET APPLICABLE / UNVERIFIED: do the rehearsal in `demo/README.md` |

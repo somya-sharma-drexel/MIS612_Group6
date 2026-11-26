@@ -67,6 +67,14 @@ cost per hire $1,150), references hidden by default and shown with the toggle, a
 no reason -> inline error; with a reason -> run resumed at the stopped step, token count unchanged. No console errors from the app code.
 **Not verified:** the PDF in a viewer (the pane downloads PDFs), the print dialog, screen readers, mobile layout.
 
+## Shared demo snapshot (added for recording the demo as three personas)
+
+Three members play three personas on one run, in sequence, on their own machines. `npm run demo:export` writes `demo/state/demo-state.json` (run data only: no users,
+sessions, settings or keys; row fingerprints and a run digest seal it); `npm run demo:import -- <file>` loads it into the local SQLite database. An existing run is
+**continued** only if the local history is an exact prefix of the file, otherwise `DEMO_STATE_DIVERGED`; import is all-or-nothing and has `--dry-run`; export refuses anything
+that looks like a key. Procedure, rules and the rehearsal checklist for the live providers: **demo/README.md**. Decisions DEC-60..66. Tests: `tests/demo-state.test.mjs` (Mock/in-memory).
+**Not verified:** a hand-over with the live providers; do the rehearsal first.
+
 ## Known limitations and observations for the team
 
 1. **Live providers are implemented but UNVERIFIED.** The Anthropic and OpenAI adapters exist (built-in fetch, no SDK) and are tested only against local fake vendors (DEC-51..59). Mock remains the default and all other evidence above is Mock-mode. Each person uses their own key locally (D2 settled for live calls); OpenAI needs `HPG_OPENAI_MODEL`; Claude prices are unverified estimates.

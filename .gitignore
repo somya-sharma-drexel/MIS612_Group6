@@ -28,3 +28,6 @@ node_modules/
 .DS_Store
 Thumbs.db
 .claude/
+
+# Shared demo snapshots (plain JSON run data, no keys/passwords). The database itself stays ignored (*.db above).
+!demo/state/*.json

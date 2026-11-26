@@ -36,3 +36,4 @@
 | 14A.2 | Server-side visibility incl. Run Owner after sign-off | `store.canView` | `final-package.test.mjs` |
 | 17.3 | Token/cost totals equal the sum of persisted usage; duplicate requests do not duplicate state | `usageLedger`, step lock | `final-package.test.mjs`, `regression.test.mjs` |
 | 16.5, 17.1, 17.2 | Final integration: T1-T5 and G1-G5 end to end | - | `regression.test.mjs` |
+| 16.7, 17.3, 21.9 | Stored demo/fallback runs that can be handed between members without breaking append-only history or the package integrity check | `server/demo/state.mjs`, `tools/demo-state.mjs`, `demo/README.md` | `demo-state.test.mjs` |

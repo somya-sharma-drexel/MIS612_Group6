@@ -107,3 +107,9 @@ Things to know:
 - **Fictional data only.** The request details are sent to the vendor you choose.
 - **Unverified.** The adapters are tested only against local fake servers, so request shapes, web-search behaviour, citation quality and real costs are **not verified against the live services**. Treat the first live runs as a trial and report problems.
 - Web search is used only on Steps 2, 4, 5, 6 and 7, and every web source still passes the application's own source-fitness checks.
+
+## 9. Recording the demo together (shared snapshot)
+
+To hand one run from person to person through GitHub (export, push, pull, import) read **[demo/README.md](demo/README.md)**:
+`npm run demo:export` / `npm run demo:import -- <file>` from `app/`. It covers the sequence, the rules (dedicated database, one person at a time),
+what is and is not in the file (no keys, passwords or sessions) and the rehearsal checklist to run with your own key before you record.

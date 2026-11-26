@@ -15,7 +15,9 @@ const walk = (dir, out = []) => {
   }
   return out;
 };
-const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+// Real import statements only: static imports and re-exports with a from-clause, side-effect imports, and dynamic import calls.
+// (A bare word "import" inside a string, e.g. a CLI argument list, is not an import.)
+const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?:^|\n)[ \t]*(?:import|export)\s[^;'"]*?\sfrom\s*['"]([^'"]+)['"]|(?:^|\n)[ \t]*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
 const rel = (f) => path.relative(APP_ROOT, f).replaceAll('\\', '/');
 
 test('zero external npm packages (no dependencies; only node: builtins and relative imports)', () => {

@@ -48,7 +48,7 @@ recorded for traceability. **Status:** CLOSED unless the team disagrees.
 Handoff B changed **no** frozen interface (`app/contracts/**` untouched). Shared orchestrator behavior was extended inside v1.1
 (revision counter, revise routing, `escalated` accepted, read-only ctx views), recorded as DEC-21/DEC-22. M2 votes `A` on CC-001 and CC-002.
 
-## CC-003 - A Step 9 budget change must recompute C4/E1, but Section 21.10 starts the rerun at Step 3
+## CC-004 - A Step 9 budget change must recompute C4/E1, but Section 21.10 starts the rerun at Step 3
 
 - **Requirement:** Section 21.10 and `RERUN_ON_CHANGE.step9_pay_change`: "3 -> 4, then affected 5/7 as needed, then 8". Section 8.5 also
   lists "Step 2 approved pay / C4 -> Steps 3-5-7-8". Section 21.6 defines C4 from the request budget and the BLS p50, and Step 2 is the step

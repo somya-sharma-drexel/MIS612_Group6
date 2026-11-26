@@ -43,12 +43,12 @@ The following are specific dependencies for formal Handoff C. The frozen Core Co
 - **Need:** Review DEC-32 and DEC-33. C4 and the Step 3 posting lock now receive the same authorized budget via the effective validated request. Confirm where to start a budget rerun and confirm the Step 4 revision reset when a critic handback invalidates the prior review.
 - **Evidence:** The Step 3 minimum was observed as 56,000 after editing the original candidate to 83,000. The new integration assertion verifies 83,000 after the rerun.
 
-## CMIR-M3-06 — Budget-change rerun start (contract question CC-003)
+## CMIR-M3-06 — Budget-change rerun start (contract question CC-004)
 - **From:** Member 3 / Step 9 and shared orchestrator
 - **To:** Member 1 and Member 2, then all three for Section 18.1
 - **Need:** Decide whether a Step 9 budget change restarts at Step 2 (implemented, DEC-32) or follows the literal Section 21.10 chain (3 -> 4, ...) plus a deterministic C4/E1 recompute hook.
 - **Why:** C4 and E1/E2 are computed in Step 2 from the request budget; the literal chain would leave them stale after the human edit.
-- **Response:** Approve the amendment in `docs/contract-change-log.md` (CC-003) or name the alternative.
+- **Response:** Approve the amendment in `docs/contract-change-log.md` (CC-004) or name the alternative.
 - **Build impact:** None for other work; the seam test "9 pay change reruns" is demonstrated against the implemented behavior.
 - **Contract impact:** Possible contract change (frozen `RERUN_ON_CHANGE.step9_pay_change`); it is NOT edited in this build.
 - **After resolution:** `member3-integration.test.mjs` E1/E7 change tests, `m2-steps.test.mjs`, `contracts.test.mjs`.

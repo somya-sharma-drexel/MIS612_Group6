@@ -1,10 +1,10 @@
 # Handoff C test evidence
 
-Verification completed 2026-11-24 using Node.js **24.22.3** and the **Mock provider**. The suite starts the real application against temporary SQLite databases and serves HTTP on loopback. The command below matches the project test script.
+The final revision was verified on November 25, 2026, using Node.js **24.22.3** and the **Mock provider** in [GitHub Actions](https://github.com/somya-sharma-drexel/MIS612_Group6/actions/runs/45758508345). The suite starts the application on loopback and uses temporary SQLite databases.
 
 ```sh
 cd app
-node --test --test-concurrency=1 'tests/**/*.test.mjs'
+npm test
 ```
 
 | Snapshot | Total | Pass | Fail | Skipped | TODO |
@@ -12,9 +12,10 @@ node --test --test-concurrency=1 'tests/**/*.test.mjs'
 | Original Handoff B ZIP | 111 | 102 | 0 | 1 | 8 |
 | Original Member 3 integrated ZIP | 126 | 117 | 0 | 1 | 8 |
 | Corrected Member 3 candidate (Node 24 log) | 127 | 123 | 0 | 1 | 3 |
-| Final revision (this package; Node 22.23.5, `--experimental-sqlite`) | 131 | 127 | 0 | 1 | 3 |
+| Final revision (Node 22.23.5, `--experimental-sqlite`) | 131 | 127 | 0 | 1 | 3 |
+| **Final revision (Node 24.22.3, GitHub Actions)** | **131** | **128** | **0** | **0** | **3** |
 
-The corrected suite retires five historical Handoff A TODO placeholders now covered by running tests. The remaining TODO entries cover the full Step 10 path, final assembly/trace equality and live providers. One existing prerequisite-dependent test is skipped. The ZIP ships without the optional local OEWS database.
+The corrected suite retires five historical Handoff A TODO placeholders now covered by running tests. The remaining TODO entries cover the full Step 10 path, final assembly/trace equality and live providers. The repository-hygiene test also ran in GitHub Actions, where Git was available. The ZIP ships without the optional local OEWS database.
 
 ## Findings reproduced before the repair
 
@@ -49,4 +50,6 @@ The HTTP tests exercise route authorization and persistence. Live providers, bro
 
 Mutation check: undoing the number wrapping, the dropped-source logging, or the revisable-decision rule in a scratch copy makes tests 7, 15, 16 and 18 fail, so the new tests are not vacuous.
 UI: `public/app.js` was syntax-checked and its new functions (Steps 6-8 summaries, Human Checkpoint) were rendered in a DOM stub; this is not a real browser and no accessibility technology was used.
-Node 24 was not available for the final revision: rerun `npm test` on Node 24 with git installed (one repository-hygiene test is skipped without git).
+
+## Layout change (one folder per step)
+Member 3 code was split into `step6/`, `step7/`, `step8/`, `step9/` and `m3common/` to match Steps 1-5. No behavior changed: the suite gives the same result before and after (tests 131 | pass 127 | fail 0 | skipped 1 | todo 3 on Node 22.23.5). `tests/architecture.test.mjs` now lists the new folders.

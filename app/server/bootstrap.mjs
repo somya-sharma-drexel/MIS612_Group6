@@ -19,8 +19,12 @@ import { step4MockResponder } from './steps/step4/mock.mjs';
 import { createStep5 } from './steps/step5/index.mjs';
 import { step5MockResponder } from './steps/step5/mock.mjs';
 
-import { createStep6,createStep7,createStep8 } from './steps/member3/index.mjs';
-import { step6MockResponder,step7MockResponder,step8MockResponder } from './steps/member3/mock.mjs';
+import { createStep6 } from './steps/step6/index.mjs';
+import { step6MockResponder } from './steps/step6/mock.mjs';
+import { createStep7 } from './steps/step7/index.mjs';
+import { step7MockResponder } from './steps/step7/mock.mjs';
+import { createStep8 } from './steps/step8/index.mjs';
+import { step8MockResponder } from './steps/step8/mock.mjs';
 
 // `blocks` selects which member blocks register their steps (default: every block built so far). Platform tests
 // that exercise the bare Handoff A foundation with fake later steps pass blocks: ['M1'].

@@ -43,6 +43,7 @@ See [.env.example](.env.example). `app/.env` is read at startup if present and d
 | `HPG_DEMO_PASSWORD` | unset | Seeds hashed passwords on first start only. |
 | `HPG_PROVIDER` | mock | `anthropic`/`openai` adapters are **not implemented / unverified** in Handoff A. |
 | `HPG_TOKEN_CAP` | 500000 | Per-run K4 cap (Decision O3). |
+| `HPG_TOKEN_CAP_MAX` | 750000 | Highest per-run cap a Run Owner may set when continuing a K4-stopped run. |
 | `HPG_DATA_DIR` | `app/data` | Runtime databases live here. |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | unset | Server-side only; never logged or returned. UI-entered keys are memory-only. |
 
@@ -71,3 +72,17 @@ The `.xlsx`, `.zip` and `oews.db` are gitignored. Never commit them.
   (`tests/architecture.test.mjs` verifies this), HANDOFF report updated.
 - Knowledge-base artifacts are versioned **by file name**: never edit a released `KB-X-vN.json`; add `KB-X-v(N+1).json` with a
   change note and record which tests were rerun.
+
+## 7. Final package and PDF
+
+After the Run Owner signs off at the Human Checkpoint, the run waits at Step 10. The submitter or the Run Owner presses **Assemble final package**; the run becomes `completed`. Open it from the run page (**Open final package**): the page can be printed, the posting copied, and a **Download PDF** link produces a text-only PDF built by the server from the same stored data (no external packages). The PDF is refused if the stored data changed after assembly. Rendering in a PDF viewer and printing from a browser have not been verified on every platform.
+
+### Demo / fallback runs
+
+For the demo machine (Section 16.7), build three completed fictional runs (clean T1, below-market T2, caught-bias T3) through the real orchestrator:
+
+```bash
+cd app
+node tools/seed-demo-runs.mjs
+```
+The runs are stored in `app/data/hpg.db` (gitignored, local only); each package is integrity-verified when created.

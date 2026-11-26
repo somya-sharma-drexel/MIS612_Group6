@@ -7,17 +7,17 @@ This repository is built sequentially: **Member 1 -> Member 2 -> Member 3 -> Mem
 > Boundary: hiring-process planning only. No candidate screening, ranking, contacting or rejecting; no applicant
 > data; no job-board, email or ATS actions. Fictional requests only.
 
-## Current state: Handoff A (Member 1 -> Member 2)
+## Current state: Final Integration (all three blocks merged, Step 10 added)
 
 | Area | Status |
 |---|---|
 | Platform (server, SPA UI, persistence, orchestrator, mock provider, auth, logging, registers, KB loader) | Done |
 | Core Contract v1.1 as code (`app/contracts/`) | Done |
 | Step 1 - Intake (validation, flags, return/correction, K3 scope screen) | Done |
-| Steps 2-9 | **Not implemented** - Member 2 (2-5), Member 3 (6-9) |
-| Step 10 + final integration | **Not implemented** - Member 1, final block |
+| Steps 2-5 (Member 2), Steps 6-9 (Member 3) | Done, merged (Handoff B and C) |
+| Step 10 Package Assembler, Final Package page and PDF, K1/K4 recovery, full T1-T5/G1-G5 regression | Done (see [HANDOFF_FINAL.md](HANDOFF_FINAL.md)); team acceptance and feature freeze pending |
 
-See [HANDOFF_A.md](HANDOFF_A.md) for the acceptance report, [SETUP.md](SETUP.md) for setup from a fresh clone, and
+See [HANDOFF_FINAL.md](HANDOFF_FINAL.md) for the Final Integration report, [HANDOFF_A.md](HANDOFF_A.md) for the first handoff, [SETUP.md](SETUP.md) for setup from a fresh clone, and
 [docs/member-notes.md](docs/member-notes.md) for how to plug in Steps 2-9.
 
 ## Quick start

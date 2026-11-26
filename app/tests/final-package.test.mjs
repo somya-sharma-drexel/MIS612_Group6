@@ -221,6 +221,18 @@ test('PDF export: valid structure, all six sections and the stored numbers, ASCI
   } finally { await app.close(); }
 });
 
+test('demo seeder: clean, below-market and caught-bias demo runs complete through the real orchestrator with verified packages', async () => {
+  const { seedDemoRuns } = await import('../tools/seed-demo-runs.mjs');
+  const app = await makeApp(); const ck = await sessions(app);
+  try {
+    const res = await seedDemoRuns(app);
+    assert.deepEqual(res.map((r) => [r.test_case, r.status, r.package_verified]), [['T1', 'completed', true], ['T2', 'completed', true], ['T3', 'completed', true]]);
+    const list = (await app.api('GET', '/api/runs', { cookie: ck.run_owner })).body.runs;
+    assert.equal(list.filter((r) => r.status === 'completed').length, 3, 'the Run Owner sees all three stored demo runs');
+    assert.equal((await app.api('GET', `/api/runs/${res[1].run_id}/package.pdf`, { cookie: ck.run_owner })).status, 200);
+  } finally { await app.close(); }
+});
+
 test('PDF writer (unit): ASCII cleaning, wrapping, escaping, multi-page tables', () => {
   assert.equal(clean('café “quoted” – dash → ≤ •'), 'cafe "quoted" - dash -> <= -');
   assert.equal(clean('emoji 😀'), 'emoji ?');

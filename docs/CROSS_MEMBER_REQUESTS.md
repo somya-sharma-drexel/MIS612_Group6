@@ -60,3 +60,23 @@ Requesting module: **Member 1 (Somya) - Handoff A platform/Step 1**. Responses m
 - **REQ-1 — CC-001: A; CC-002: A.** The candidate uses §21.3 envelopes and the frozen status enum. A Step 9 rejection is auditable, keeps the run at `awaiting_human` and blocks sign-off. Confirmed K3 stays `killed`. These are implementation recommendations for team confirmation.
 - **REQ-2 — KB-TEST-v2.** Accepted as the mock verification fixture for Handoff C. T2 exercises E1 and two scenarios on Marketing Analyst / Charlotte. The artifact retains its draft status pending team approval.
 - **REQ-3.** See the Member 3 decisions in `docs/decisions.md` and the outstanding requests in `MEMBER3_CROSS_MEMBER_REQUESTS.md`.
+
+## Member 1 final-block requests (2026-11-26)
+
+### REQ-4 - Vote on CC-005 (new) and CC-004 (Jessica)
+| Field | Content |
+|---|---|
+| 1. Requesting module | Member 1 - run state machine, Step 10 |
+| 2. Responsible | **Jessica (M2) and Fia (M3)** for both; Fia already proposed CC-004 |
+| 3. Needed | **CC-005:** approve (or reject) the one added transition `running -> completed` (Section 6.1 never lists a route to `completed`). **CC-004 (Jessica only):** confirm Step 2 is safe to rerun from a Step 9 budget change; Somya and Fia already approve amending the registry. |
+| 4. Why / blocked | CC-005 is implemented so Step 10 can complete a run; if rejected, the alternative route changes the contract too. CC-004: the frozen registry is not edited until all three vote. |
+| 5. Response format | `CC-005: approve/object (+ reason)`; `CC-004: approve/object`. |
+| 6. Placeholder allowed? | No (CC-005 is already live behind the pending-approval note in `contracts/transitions.mjs`). |
+| 7. Fits Core Contract v1.1? | CC-005 is an additive contract change (Section 18.1). CC-004 amends `RERUN_ON_CHANGE`. |
+| 8. Tests to rerun | `contracts.test.mjs`, `final-package.test.mjs`, `regression.test.mjs`, `member3-integration.test.mjs`, `m2-steps.test.mjs`. |
+
+### REQ-5 - Step 3 copies the internal hiring reason into the public posting (Jessica)
+Observed in the final packages: the posting summary ends with `Role context: <reason_for_hire>` (for example "Role context: Backfill for a fictional departing analyst.", or the raw reason text on T3/G1/G3). `reason_for_hire` is an internal business reason, not posting copy. Please decide whether Step 3 should omit or neutralize it. Not changed by Member 1 (Step 3 is Member 2's module). Rerun `m2-steps.test.mjs` and `final-package.test.mjs`/`regression.test.mjs` after any change.
+
+### REQ-6 - Approvals still owed by the team
+`KB-TEST-v2` (Somya + Fia), `KB-COST-v2`, `KB-INT-v1`, `KB-GLOSS-v1`, `KB-COMP/SRC/LANG/SYN/COST-v1` (Compensation Reviewer / Compliance Reviewer per Section 9). The package discloses their draft status until approved.

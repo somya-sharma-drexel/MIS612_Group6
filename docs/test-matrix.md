@@ -55,3 +55,23 @@ The older "BLOCKED BY LATER BLOCK" rows for T2, T4-E7, G2, G4 UX, Step 9 reruns 
 | Live provider, browser interaction/accessibility (hover/focus/tap tooltips), print path | NOT VERIFIED (14A.8) | - |
 | UI render of the new Steps 6-8 summaries and checkpoint (DOM stub only, not a real browser) | PARTIAL | manual harness, see HANDOFF_C.md |
 
+
+## Update at the Final Integration Gate (Member 1)
+
+Run: `cd app && npm test` -> tests 161 | pass 159 | fail 0 | todo 2 (both NOT YET APPLICABLE). Mock provider only.
+
+| Area | Status | Where |
+|---|---|---|
+| Step 10 assembly from stored data; six numbered sections; frozen output keys | PASS | `final-package.test.mjs` |
+| Figures recomputed from storage, tamper and later-drift detection, K1 trace over the whole package | PASS | `final-package.test.mjs` |
+| Summary placeholders: model cannot add any number; retries then recovery; usage reconciled | PASS | `final-package.test.mjs` |
+| Step 10 refused without sign-off / with rejection / open escalation / critic not approved (no tokens, no result) | PASS | `final-package.test.mjs` |
+| Duplicate and concurrent Step 10 requests; authorization; Run Owner visibility after sign-off | PASS | `final-package.test.mjs` |
+| PDF export: structure, xref, stream lengths, text, ASCII, footer, 409 when stale; PDF writer units | PASS (structure/text verified) | `final-package.test.mjs` |
+| K1 restart, K2 terminal, K3 not restartable, K4 continuation within the ceiling, K4 after a finished step, cap override append-only | PASS | `recovery.test.mjs` |
+| T1, T2 (incl. Step 9 budget change), T3, T4 (incl. date change), T5 end to end | PASS | `regression.test.mjs` |
+| G1, G2, G3, G4, G5 end to end | PASS | `regression.test.mjs` |
+| Seam: all approved outputs -> Step 10 without numeric drift; flags, decisions, sources, tokens reconcile | PASS | `regression.test.mjs` |
+| UI manual: first-run, Step 10 button, Final Package page (toggle, integrity strip), K4 recovery panel | PASS (manual, see HANDOFF_FINAL.md) | - |
+| Live provider (Anthropic/OpenAI) behavior | NOT YET APPLICABLE / UNVERIFIED | - |
+| PDF rendered in a real PDF viewer; print path in a real browser; screen readers | NOT YET APPLICABLE / UNVERIFIED | - |

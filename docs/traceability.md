@@ -23,3 +23,16 @@
 | 7, 21.2, 21.4, FR-01, FR-03 | Step 1 intake, return, flags | `server/steps/step1/` | `step1.test.mjs`, `handoff-a.test.mjs` |
 | 17.1 T1-T5, 17.2 G1-G5 | Canonical fixtures | `app/kb/KB-TEST-v1.json` | `kb.test.mjs`, `step1.test.mjs`, `handoff-a.test.mjs` |
 | 16.2, 21.14 | Handoff A gate | all of the above | `handoff-a.test.mjs` + manual |
+
+## Final block additions
+
+| Spec section | Requirement | Implemented in | Verified by |
+|---|---|---|---|
+| 7, 21.4 (Step 10), FR-12 | Final plan rendered from stored approved data; summary numbers equal stored values | `server/steps/step10/` (figures, assemble, index), `ctx.packageData()` | `final-package.test.mjs`, `regression.test.mjs` |
+| 6.1, 6.3, 16.5 | Step 10 only after required decisions and sign-off; run becomes `completed` | `step10Precheck`, `commitSuccess`, CC-005 transition | `final-package.test.mjs`, `contracts.test.mjs` |
+| 8.2, 12.1, 21.5 | Numeric trace over the package (K1) | `traceCheck` in the orchestrator commit | `final-package.test.mjs`, `regression.test.mjs` |
+| 13, 14A.7 | Final Package page, readable, refs behind a toggle, print/copy; PDF/print output | `public/app.js viewPackage`, `server/export/` | `final-package.test.mjs`, manual |
+| 14A.6, 21.8 | K1 restart and K4 continuation by the Run Owner; valid finished output retained; K2 terminal | `restartAfterKill`, `continueAfterCap`, `enforceCapAfterStep`, `run_cap_overrides` | `recovery.test.mjs` |
+| 14A.2 | Server-side visibility incl. Run Owner after sign-off | `store.canView` | `final-package.test.mjs` |
+| 17.3 | Token/cost totals equal the sum of persisted usage; duplicate requests do not duplicate state | `usageLedger`, step lock | `final-package.test.mjs`, `regression.test.mjs` |
+| 16.5, 17.1, 17.2 | Final integration: T1-T5 and G1-G5 end to end | - | `regression.test.mjs` |

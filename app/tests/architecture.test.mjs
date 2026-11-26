@@ -75,7 +75,7 @@ test('no tracked file is a database, env file, key, log, or contains key-shaped 
   }
 });
 
-test('Step scope: Member 1 (step1), Member 2 (steps 2-5), and Member 3 (module) exist; Step 10 remains pending', () => {
+test('Step scope: Member 1 (step1), Member 2 (steps 2-5), and Member 3 (steps 6-9 + m3common) exist; Step 10 remains pending', () => {
   // Updated by Member 2 at Handoff B. Steps 6-9 belong to Member 3, Step 10 to Member 1's final block.
-  assert.deepEqual(fs.readdirSync(path.join(APP_ROOT, 'server/steps')).sort(), ['m2common', 'member3', 'step1', 'step2', 'step3', 'step4', 'step5']);
+  assert.deepEqual(fs.readdirSync(path.join(APP_ROOT, 'server/steps')).sort(), ['m2common', 'm3common', 'step1', 'step2', 'step3', 'step4', 'step5', 'step6', 'step7', 'step8', 'step9']);
 });

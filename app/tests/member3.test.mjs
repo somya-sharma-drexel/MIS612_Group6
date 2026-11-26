@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateInterview,validatePlanner,validateCritic,computePlanning,createStep6,createStep7,createStep8 } from '../server/steps/member3/index.mjs';
-import { validateHumanDecision,validateFinalSignoff,affectedStepsAfterHumanChange } from '../server/steps/member3/human.mjs';
+import { validateInterview,createStep6 } from '../server/steps/step6/index.mjs';
+import { validatePlanner,createStep7 } from '../server/steps/step7/index.mjs';
+import { computePlanning } from '../server/steps/step7/calc.mjs';
+import { validateCritic,createStep8 } from '../server/steps/step8/index.mjs';
+import { validateHumanDecision,validateFinalSignoff,affectedStepsAfterHumanChange } from '../server/steps/step9/index.mjs';
 import { loadKb } from '../server/kb/loader.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

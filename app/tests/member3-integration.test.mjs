@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeApp, validRequest} from './helpers.mjs';
-import { step6MockResponder, step7MockResponder } from '../server/steps/member3/mock.mjs';
+import { step6MockResponder } from '../server/steps/step6/mock.mjs';
+import { step7MockResponder } from '../server/steps/step7/mock.mjs';
 import { step4MockResponder } from "../server/steps/step4/mock.mjs";
 import {listFixtures} from '../server/kb/fixtures.mjs';
 

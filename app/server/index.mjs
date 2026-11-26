@@ -1,4 +1,5 @@
 // Entry point: `npm start`. Binds to loopback by default (HPG_HOST to change; see README for the access-gate caveat).
+import path from 'node:path';
 import { loadDotEnv, loadConfig } from './config/index.mjs';
 import { createServices } from './bootstrap.mjs';
 import { createApp } from './http/app.mjs';
@@ -9,8 +10,9 @@ const svc = createServices(config);
 const server = createApp(svc);
 
 server.listen(config.port, config.host, () => {
-  svc.logger.info(`Hiring Plan Generator v${config.appVersion} listening on http://${config.host}:${config.port} (provider: ${svc.providers.publicView().provider})`);
-  if (!svc.auth.configured()) svc.logger.info('No demo password configured: open the app on this machine to complete first-run setup, or set HPG_DEMO_PASSWORD.');
+  svc.events.say(`Server started: Hiring Plan Generator v${config.appVersion} is listening on http://${config.host}:${config.port} (AI provider: ${svc.providers.publicView().provider}; data folder: ${path.basename(config.dataDir)}).`);
+  if (svc.events.file) svc.events.say(`Plain-language event log is being written to ${svc.events.file}.`);
+  if (!svc.auth.configured()) svc.events.say('No demo password is set yet: open the app on this machine to set it on the sign-in screen, or set HPG_DEMO_PASSWORD.');
   if (!['127.0.0.1', '::1', 'localhost'].includes(config.host)) svc.logger.warn('Server is reachable beyond loopback: provider settings require a signed-in run owner; this is NOT an unrestricted hosted deployment.');
 });
 

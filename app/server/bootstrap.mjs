@@ -4,6 +4,7 @@ import { Store } from './db/store.mjs';
 import { loadKb } from './kb/loader.mjs';
 import { createProviders } from './providers/index.mjs';
 import { createLogger, createAuditLog } from './logging/index.mjs';
+import { createEventLog } from './logging/events.mjs';
 import { Orchestrator } from './orchestrator/index.mjs';
 import { createAuth } from './auth/index.mjs';
 import { collectSecrets } from './config/index.mjs';
@@ -29,13 +30,21 @@ import { createStep10, step10MockResponder } from './steps/step10/index.mjs';
 
 // `blocks` selects which member blocks register their steps (default: every block built so far). Platform tests
 // that exercise the bare Handoff A foundation with fake later steps pass blocks: ['M1'].
-export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3', 'M1F'] } = {}) {
+// `events` (tests only): { sink, file } injects where event sentences go. HPG_LOG=silent mutes them unless a test injects one.
+export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3', 'M1F'], events: injected = null } = {}) {
   const store = new Store(config.dbFile);
   const kb = loadKb(config.kbDir);
   const providers = createProviders(config, { kb });
   const logger = createLogger({ getSecrets: () => collectSecrets(config, providers.memory) });
   const audit = createAuditLog(store, logger);
-  const orchestrator = new Orchestrator({ store, kb, providers, audit, logger, config, clock });
+  const events = createEventLog({
+    file: injected ? (injected.file ?? null) : config.eventLogFile,
+    sink: injected?.sink ?? console,
+    silent: process.env.HPG_LOG === 'silent' && !injected,
+    getSecrets: () => collectSecrets(config, providers.memory),
+    clock: clock ?? (() => new Date()),
+  });
+  const orchestrator = new Orchestrator({ store, kb, providers, audit, logger, events, config, clock });
   const auth = createAuth({ store, config, clock });
 
   // ---- Member 1 block: Step 1 only ----
@@ -69,5 +78,5 @@ export function createServices(config, { clock, blocks = ['M1', 'M2', 'M3', 'M1F
     orchestrator.registerStep(createStep10());
   }
 
-  return { config, store, kb, providers, logger, audit, orchestrator, auth, labor };
+  return { config, store, kb, providers, logger, events, audit, orchestrator, auth, labor };
 }

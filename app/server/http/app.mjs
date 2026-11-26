@@ -19,7 +19,10 @@ class HttpError extends Error {
 }
 
 export function createApp(svc) {
-  const { config, store, kb, providers, orchestrator, auth, logger } = svc;
+  const { config, store, kb, providers, orchestrator, auth, logger, events } = svc;
+  // Event sentences carry only names of people/roles/providers, ids and status words - never secrets or free text (see logging/events.mjs).
+  const pname = (v) => (['mock', 'anthropic', 'openai'].includes(v) ? v : 'an unknown provider');
+  const humanRole = (r) => String(r ?? '').replaceAll('_', ' ');
 
   // Defence in depth: a provider key (configured or pasted into request text and echoed by a posting) never leaves in an API
   // response or the PDF. Only provider keys and key-shaped strings are redacted, NOT the demo password (a common word would
@@ -92,19 +95,27 @@ export function createApp(svc) {
   // auth
   route('GET', '/api/auth/status', async (req) => ({ status: 200, body: { configured: auth.configured(), user: userOf(req), first_run_setup_allowed: !auth.configured() && isLoopback(req) } }));
   route('POST', '/api/auth/setup', async (req) => {
-    if (!isLoopback(req)) fail(403, 'SETUP_LOCAL_ONLY', 'First-run setup is only available from the local machine.');
+    if (!isLoopback(req)) { events.say('First-run password setup was refused: it is only allowed from this machine.'); fail(403, 'SETUP_LOCAL_ONLY', 'First-run setup is only available from the local machine.'); }
     const b = await readJson(req);
-    try { auth.setupPassword(b.password); } catch (e) { fail(e.code === 'ALREADY_CONFIGURED' ? 409 : 400, e.code, e.message); }
+    try { auth.setupPassword(b.password); } catch (e) { events.say(`First-run password setup was refused (${e.code}).`); fail(e.code === 'ALREADY_CONFIGURED' ? 409 : 400, e.code, e.message); }
+    events.say('Demo password was set (first-run setup, from this machine).');
     return { status: 200, body: { ok: true } };
   });
   route('POST', '/api/auth/login', async (req) => {
     const b = await readJson(req);
+    // Only a real persona name is ever written down; anything else (a typo, or a password typed into the wrong box) is not.
+    const known = typeof b.username === 'string' ? store.getUserByName(b.username) : null;
+    const who = known ? known.username : 'an unknown user name';
     try {
       const { token, user, maxAgeSec } = auth.login(b.username, b.password);
+      events.say(`Signed in: ${user.username} (${humanRole(user.role)}).`);
       return { status: 200, body: { user }, headers: { 'Set-Cookie': auth.cookieFor(token, maxAgeSec) } };
-    } catch (e) { fail(e.code === 'LOCKED' ? 429 : 401, e.code ?? 'LOGIN_FAILED', e.message); }
+    } catch (e) {
+      events.say(e.code === 'LOCKED' ? `Account ${who} is temporarily locked after repeated failed sign-ins.` : `Sign-in failed for ${who}: wrong password or unknown user.`);
+      fail(e.code === 'LOCKED' ? 429 : 401, e.code ?? 'LOGIN_FAILED', e.message);
+    }
   });
-  route('POST', '/api/auth/logout', async (req) => { auth.logout(auth.tokenFromCookieHeader(req.headers.cookie)); return { status: 200, body: { ok: true }, headers: { 'Set-Cookie': auth.clearCookie() } }; });
+  route('POST', '/api/auth/logout', async (req) => { const who = userOf(req); auth.logout(auth.tokenFromCookieHeader(req.headers.cookie)); if (who) events.say(`Signed out: ${who.username}.`); return { status: 200, body: { ok: true }, headers: { 'Set-Cookie': auth.clearCookie() } }; });
   route('GET', '/api/auth/personas', async () => ({ status: 200, body: { personas: store.listUsers().map(({ username, display_name, role }) => ({ username, display_name, role })) } }));
 
   // provider settings (sign-in screen, classroom/local demo). Never returns a key.
@@ -114,10 +125,13 @@ export function createApp(svc) {
     settingsGate(req);
     const b = await readJson(req);
     try {
-      if (b.provider !== undefined) providers.setProvider(b.provider);
-      if (b.api_key !== undefined && b.key_for) providers.setKey(b.key_for, b.api_key);
-      if (b.clear_key_for) providers.clearKey(b.clear_key_for);
-    } catch (e) { fail(400, e.code ?? 'BAD_SETTINGS', e.message); }
+      if (b.provider !== undefined) { providers.setProvider(b.provider); events.say(`AI provider changed to ${pname(b.provider)}.`); }
+      if (b.api_key !== undefined && b.key_for) { providers.setKey(b.key_for, b.api_key); events.say(`API key for ${pname(b.key_for)} saved successfully (memory only; it is never shown or stored).`); }
+      if (b.clear_key_for) { providers.clearKey(b.clear_key_for); events.say(`API key for ${pname(b.clear_key_for)} cleared.`); }
+    } catch (e) {
+      events.say(e.code === 'BAD_KEY' ? `API key for ${pname(b.key_for)} was rejected as too short or invalid; nothing was saved.` : `Provider settings change was refused (${e.code ?? 'BAD_SETTINGS'}).`);
+      fail(400, e.code ?? 'BAD_SETTINGS', e.message);
+    }
     return { status: 200, body: providers.publicView() };
   });
 
@@ -134,6 +148,7 @@ export function createApp(svc) {
     if (b.text.length > 8000) fail(413, 'PAYLOAD_TOO_LARGE', 'Description is too long.');
     const r = extractFromText(b.text, REQUEST_FIELD_NAMES);
     store.logExtraction({ user_name: user.username, method: 'deterministic_basic', input_chars: b.text.length, screened_out: r.screened_out });
+    events.say(`Plain-English prefill used by ${user.username}: ${r.screened_out ? 'screened out (it looked like it was about an individual person)' : `${Object.keys(r.prefill).length} field(s) filled`}.`);
     if (r.screened_out) fail(422, 'SCOPE_VIOLATION', 'This text appears to concern an individual candidate. This tool plans the hiring process only and cannot evaluate people; no extraction was performed.');
     return { status: 200, body: { method: 'deterministic_basic', prefill: r.prefill, unfilled: r.unfilled, note: 'Prefill only. Nothing was submitted and no missing value was guessed.' } };
   });
@@ -223,6 +238,7 @@ export function createApp(svc) {
     const integrity = orchestrator.verifyPackage(r.run_id);
     if (!integrity?.verified) fail(409, 'PACKAGE_STALE', 'The stored package no longer matches the stored data it was built from, so no PDF was produced.');
     const raw = packageToPdf(JSON.parse(keyRedactor.redactString(JSON.stringify(result.output))), { integrity });
+    events.say(`Final package PDF for ${r.run_id} was downloaded by ${u.username}.`);
     return { status: 200, raw, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="hiring-plan-${r.run_id}.pdf"` } };
   });
 

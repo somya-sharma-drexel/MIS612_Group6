@@ -50,6 +50,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     ...overrides,
   };
   cfg.dbFile = overrides.dbFile ?? path.join(cfg.dataDir, 'hpg.db');
+  // Plain-language event log (one sentence per event). Default: <data folder>/events.log (gitignored); override with HPG_EVENT_LOG.
+  cfg.eventLogFile = overrides.eventLogFile ?? (env.HPG_EVENT_LOG || path.join(cfg.dataDir, 'events.log'));
   return cfg;
 }
 

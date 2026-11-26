@@ -113,3 +113,12 @@ Things to know:
 To hand one run from person to person through GitHub (export, push, pull, import) read **[demo/README.md](demo/README.md)**:
 `npm run demo:export` / `npm run demo:import -- <file>` from `app/`. It covers the sequence, the rules (dedicated database, one person at a time),
 what is and is not in the file (no keys, passwords or sessions) and the rehearsal checklist to run with your own key before you record.
+
+## 10. Watching what the app does (plain-language event log)
+
+The app narrates what happens, one short sentence per event ("Signed in: viewer (viewer).", "API key for anthropic saved successfully (memory only; it is never shown or stored).", "Step 2 Market pay analyst model call succeeded (...): 357 tokens in, 345 out, 2 ms.", "Run R-0001 is complete."). Each line is printed in the terminal **and** appended to a file:
+
+- default file: `app/data/events.log` (the data folder is gitignored; `*.log` is ignored too, so it is never committed). Override with `HPG_EVENT_LOG`.
+- follow it live in PowerShell: `Get-Content app/data/events.log -Wait -Tail 20`.
+
+The log holds only names of people and roles, run ids, step numbers, status words, error **codes**, counts, token numbers, model ids and provider names. It never contains passwords, session tokens, provider keys (whole or partial), anything typed into a request, model output, or raw vendor error text. A sign-in with an unknown user name is logged as "an unknown user name", so a password typed into the wrong box is not written down. If the file cannot be written the app keeps running and the terminal still shows the events.

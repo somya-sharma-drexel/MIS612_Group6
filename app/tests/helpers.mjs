@@ -6,10 +6,11 @@ import { createApp } from '../server/http/app.mjs';
 process.env.HPG_LOG = 'silent';
 export const PASSWORD = 'correct-horse-9';
 
-export async function makeApp({ password = PASSWORD, overrides = {}, clock, blocks } = {}) {
+// `events` (optional): { sink, file } captures the plain-language event sentences; without it HPG_LOG=silent keeps them mute.
+export async function makeApp({ password = PASSWORD, overrides = {}, clock, blocks, events } = {}) {
   // Safety: both vendors default to a closed loopback port so no test can ever reach the real internet; tests that need a vendor pass a fake server URL.
   const config = loadConfig({}, { dbFile: ':memory:', demoPassword: password, anthropicBaseUrl: 'http://127.0.0.1:9', openaiBaseUrl: 'http://127.0.0.1:9', ...overrides });
-  const svc = createServices(config, { clock, ...(blocks ? { blocks } : {}) });
+  const svc = createServices(config, { clock, ...(blocks ? { blocks } : {}), ...(events ? { events } : {}) });
   const server = createApp(svc);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;

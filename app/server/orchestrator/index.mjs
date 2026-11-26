@@ -22,6 +22,9 @@ import { validateRequest } from '../steps/step1/validate.mjs';
 import { verifyPackageOutput } from '../steps/step10/index.mjs';
 
 const K3_REVIEW_ROLES = ['compliance_reviewer', 'run_owner'];
+const human = (s) => String(s ?? '').replaceAll('_', ' ');
+// Plain-language words for a step's outcome (used by the event log; never includes free text).
+const STEP_WORDS = { passed: 'passed', returned: 'returned the request for correction', escalated: 'finished and raised an escalation', revise: 'asked for a revision', sent_back: 'sent an earlier step back', completed: 'completed' };
 const safeParse = (s) => { try { return JSON.parse(s); } catch { return s; } };
 
 function criticRerunSteps(target) {
@@ -36,8 +39,8 @@ function criticRerunSteps(target) {
 export const AUTO_RETRY_LIMIT = 2; // Section 21.11: up to 2 automatic retries
 
 export class Orchestrator {
-  constructor({ store, kb, providers, audit, logger, config, clock = () => new Date() }) {
-    Object.assign(this, { store, kb, providers, audit, logger, config, clock });
+  constructor({ store, kb, providers, audit, logger, events, config, clock = () => new Date() }) {
+    Object.assign(this, { store, kb, providers, audit, logger, config, clock, events: events ?? { say() {} } });
     this.steps = new Map();
     this.store.setRouting({
       ...Object.fromEntries(Object.entries(ESCALATIONS).map(([code, rule]) => [code, rule.decision_roles])),
@@ -51,6 +54,15 @@ export class Orchestrator {
     this.steps.set(def.step, def);
   }
   hasStep(n) { return this.steps.has(n); }
+
+  /** One plain-language sentence for the event log: names, ids, numbers and status words only - never secrets or free text. */
+  say(message) { this.events.say(message); }
+  stepLabel(step) { return `Step ${step} ${STEPS[step]?.name ?? ''}`.trim(); }
+  providerLabel() {
+    const name = this.providers.current().name;
+    const model = this.providers.publicView().providers.find((p) => p.name === name)?.model;
+    return model ? `${name} (${model})` : name;
+  }
 
   /** Step 9 has no model call. Only the assigned, authenticated business role can decide. */
   decideHuman(run_id, actor, { escalation_id, decision, reason, new_value = null }) {
@@ -124,6 +136,10 @@ export class Orchestrator {
       }
       this.audit.entry({run_id,step:9,agent:'Human checkpoint',timestamp,asked_by:actor.username,
         answer_summary:`${actor.role} ${decision} on ${flag.code}; ${reason}`,next_action:next});
+      this.say(`${human(actor.role)} (${actor.username}) recorded "${decision}" on ${flag.code} for ${run_id}.`);
+      if (decision === 'reject') this.say(`${run_id} was rejected; final sign-off is blocked.`);
+      else if (unanimous) this.say(`All assigned roles agreed on ${flag.code} for ${run_id}${decision === 'approve' ? '; the flag was cleared' : '; the authorized change was applied and the affected steps will rerun'}.`);
+      else if (disagree) this.say(`The assigned roles disagree on ${flag.code} for ${run_id}; either may revise their decision.`);
       return {run:this.store.getRun(run_id),decisions:this.store.listDecisions(run_id)};
     });
   }
@@ -158,6 +174,7 @@ export class Orchestrator {
       assertTransition('awaiting_human','running');this.store.updateRun(run_id,{status:'running',current_step:10});
       this.audit.entry({run_id,step:9,agent:'Human checkpoint',timestamp:when,asked_by:actor.username,
         answer_summary:`Final Run Owner sign-off: ${reason}`,next_action:'Step 10, Member 1 final assembly'});
+      this.say(`Final sign-off recorded by ${actor.username} (${human(actor.role)}) for ${run_id}; the run is ready for Step 10.`);
       return {run:this.store.getRun(run_id),result:this.store.getCurrentResult(run_id,9)};
     });
   }
@@ -182,6 +199,7 @@ export class Orchestrator {
       this.audit.entry({ run_id, step: 9, agent: 'Human checkpoint', timestamp, asked_by: actor.username,
         answer_summary: `K3 review: ${decision}; ${reason}`, flags_cleared: ['K3'],
         next_action: decision === 'confirm' ? 'Run remains stopped' : `Resume from Step ${step}` });
+      this.say(`K3 review on ${run_id}: ${decision} by ${actor.username} (${human(actor.role)}).`);
       if (decision === 'confirm') {
         this.store.updateRun(run_id, { kill_reason: 'K3: Candidate scope stop confirmed by an authorized reviewer.' });
         return this.store.getRun(run_id);
@@ -290,6 +308,7 @@ export class Orchestrator {
       this.audit.entry({ run_id: run.run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,
         retrieved: { kill: 'K4', usage: run.token_total, cap, kept_step: step }, answer_summary: 'Run stopped: K4 (valid finished step retained).', flags_raised: ['K4'],
         next_action: 'stop; Run Owner may continue with a higher per-run cap' });
+      this.say(`Run ${run.run_id} stopped: the token cap was reached after ${this.stepLabel(step)} (K4); the finished step was kept.`);
       return { ...out, run: this.store.getRun(run.run_id) };
     });
   }
@@ -330,6 +349,7 @@ export class Orchestrator {
       this.audit.entry({ run_id, step: from_step, agent: 'platform', timestamp, asked_by: actor.username,
         retrieved: { recovery: 'K1_RESTART', from_step, stopped_at: run.current_step }, answer_summary: `Run Owner restarted a K1-stopped run from Step ${from_step}: ${why}`,
         flags_cleared: cleared, next_action: `execute step ${from_step}` });
+      this.say(`Run Owner ${actor.username} restarted ${run_id} from Step ${from_step} after a K1 stop.`);
       return this.store.getRun(run_id);
     });
   }
@@ -358,6 +378,7 @@ export class Orchestrator {
       this.audit.entry({ run_id, step: run.current_step, agent: 'platform', timestamp, asked_by: actor.username,
         retrieved: { recovery: 'K4_CONTINUE', previous_cap: current, new_cap: token_cap, max, usage: run.token_total },
         answer_summary: `Run Owner continued a K4-stopped run with a per-run cap of ${token_cap}: ${why}`, flags_cleared: cleared, next_action: `execute step ${run.current_step}` });
+      this.say(`Run Owner ${actor.username} continued ${run_id} with a per-run token cap of ${token_cap}.`);
       return this.store.getRun(run_id);
     });
   }
@@ -380,6 +401,7 @@ export class Orchestrator {
         retrieved: { test_case_id }, answer_summary: 'Run created from submitted request.', next_action: 'execute step 1' });
       return r;
     });
+    this.say(`Run ${run.run_id} created by ${actor.username} (${human(actor.role)})${test_case_id ? ` from test case ${test_case_id}` : ''}.`);
     return { run, replayed: false };
   }
 
@@ -396,6 +418,7 @@ export class Orchestrator {
         retrieved: { request_fields_before: before, request_fields_after: Object.keys(request ?? {}) },
         answer_summary: 'Request edited after Step 1 return; run restarted from created.', next_action: 'execute step 1' });
     });
+    this.say(`Request for ${run_id} was edited and resubmitted by ${actor.username}.`);
     return this.executeStep(run_id, 1, { actor });
   }
 
@@ -409,6 +432,7 @@ export class Orchestrator {
       this.audit.entry({ run_id, step: run.current_step, agent: 'platform', timestamp: utcNow(this.clock()), asked_by: actor.username,
         answer_summary: 'Manual retry of failed step requested.', next_action: `execute step ${run.current_step}` });
     });
+    this.say(`Manual retry of ${this.stepLabel(run.current_step)} on ${run_id} was requested by ${actor.username}.`);
     return this.executeStep(run_id, run.current_step, { actor });
   }
 
@@ -484,6 +508,7 @@ export class Orchestrator {
       const usage = { input_tokens: 0, output_tokens: 0, model: null, calls: 0 };
       const revision = this.revisionFor(run_id, step);
       const ctx = this.buildCtx(run, step, attempt, def, usage, validationErrors, revision);
+      this.say(`${this.stepLabel(step)} started on ${run_id} (attempt ${attempt}${revision > 1 ? `, revision ${revision}` : ''}) using ${this.providerLabel()}.`);
       try {
         const res = await def.run(ctx);
         const errs = def.validateOutput(res?.output);
@@ -497,6 +522,7 @@ export class Orchestrator {
         this.commitFailedAttempt({ run, step, attempt, revision, def, code, message: String(err.message), validation: err.errors ?? null, usage, started_at, actor });
         lastFailure = { code, message: err.message };
         if (!retryable || tries === AUTO_RETRY_LIMIT) break;
+        this.say(`Retrying ${this.stepLabel(step)} on ${run_id}: attempt ${attempt + 1} of ${AUTO_RETRY_LIMIT + 1} (reason: ${code}).`);
         validationErrors = err instanceof SchemaError ? err.errors : [String(err.message)];
       }
     }
@@ -507,6 +533,7 @@ export class Orchestrator {
       this.audit.entry({ run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,
         answer_summary: `Step failed after retries: ${lastFailure.code}`, next_action: 'manual retry available' });
     });
+    this.say(`Run ${run_id} failed at ${this.stepLabel(step)} (${lastFailure.code}); it can be retried from the run page.`);
     const err = new OrchestratorError('STEP_FAILED', `Step ${step} failed (${lastFailure.code}). It can be retried from the run tracker.`, 502);
     err.run = this.store.getRun(run_id);
     throw err;
@@ -556,7 +583,16 @@ export class Orchestrator {
         });
         const envErrs = validateRequestEnvelope(envelope);
         if (envErrs.length) throw new Error(`Internal: invalid request envelope: ${envErrs.join('; ')}`);
-        const out = await orch.providers.current().call(envelope);
+        const t0 = performance.now();
+        const providerName = orch.providers.current().name;
+        let out;
+        try { out = await orch.providers.current().call(envelope); } catch (e) {
+          orch.say(`${orch.stepLabel(step)} model call failed (${providerName}): ${e?.code ?? 'ERROR'}, retryable: ${e?.retryable === false ? 'no' : 'yes'}.`);
+          throw e;
+        }
+        const meta = out.response && typeof out.response === 'object' ? out.response.agent_meta : null;
+        const searches = meta?.web_search_requests ?? meta?.web_search_calls ?? 0;
+        orch.say(`${orch.stepLabel(step)} model call succeeded (${providerName}${out.usage.model ? ` ${out.usage.model}` : ''}): ${out.usage.input_tokens} tokens in, ${out.usage.output_tokens} out${searches ? `, ${searches} web search(es)` : ''}, ${Math.round(performance.now() - t0)} ms.`);
         usage.input_tokens += out.usage.input_tokens;
         usage.output_tokens += out.usage.output_tokens;
         usage.model = out.usage.model;
@@ -655,6 +691,11 @@ export class Orchestrator {
         flags_raised: raised.map((f) => f.code),
         next_action: runStatus === 'returned' ? 'return to requester for correction' : runStatus === 'running' ? `await step ${current_step}` : runStatus,
       });
+      this.say(`${this.stepLabel(step)} ${STEP_WORDS[stepStatus] ?? stepStatus} on ${run_id}.`);
+      if (runStatus === 'awaiting_human') this.say(`Run ${run_id} is now waiting for human decisions.`);
+      else if (runStatus === 'returned') this.say(`Run ${run_id} was returned to the requester for correction.`);
+      else if (runStatus === 'completed') this.say(`Run ${run_id} is complete.`);
+      if (step === 10 && runStatus === 'completed') this.say(`Final package assembled for ${run_id}: ${Object.keys(res.output.final_plan.figures).length} figures, integrity verified: ${this.verifyPackage(run_id)?.verified ? 'yes' : 'no'}.`);
       return { run: this.store.getRun(run_id), result: this.store.getLatestResult(run_id, step), replayed: false };
     });
   }
@@ -672,6 +713,7 @@ export class Orchestrator {
       this.audit.entry({ run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,
         retrieved: { kill: err.kill_id, evidence: err.evidence ?? null, attempt }, answer_summary: `Run stopped: ${err.kill_id}.`, flags_raised: raised.map((f) => f.code),
         next_action: err.kill_id === 'K3' ? 'stop for human review; no candidate-related processing' : 'stop; recovery requires authorized restart' });
+      this.say(`${this.stepLabel(step)} stopped ${run_id}: ${err.kill_id}.`);
       return { run: this.store.getRun(run_id), result: this.store.getCurrentResult(run_id, step), replayed: false };
     });
   }
@@ -683,6 +725,7 @@ export class Orchestrator {
       this.usageCommit(run.run_id, usage); // billable usage counts even when parsing/validation fails (14A.6)
       this.audit.entry({ run_id: run.run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,
         retrieved: { attempt, technical_failure: code }, answer_summary: `Attempt ${attempt} failed: ${code}`, next_action: 'automatic retry if attempts remain' });
+      this.say(`${this.stepLabel(step)} attempt ${attempt} on ${run.run_id} failed (${code}).`);
     });
   }
 }

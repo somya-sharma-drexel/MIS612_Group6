@@ -21,6 +21,52 @@ export function validateInterview(o, skills=[], standards=null) {
   return e;
 }
 
+/**
+ * Added by Member 1 (final integration), applied BEFORE validateInterview. Live models sometimes return a sloppy-but-unambiguous
+ * shape; this fixes ONLY those, never content. It never loosens a real check (skill coverage, approved stages/formats, anchors 1..5,
+ * evidence references still fail in validateInterview). Returns { output, applied }; applied names each fix (audit-visible) and the
+ * input is never mutated. Idempotent: normalizing already-clean output changes nothing.
+ */
+export function normalizeInterview(output) {
+  const applied = [];
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return { output, applied };
+  const out = { ...output };
+  if (Array.isArray(out.stages)) {
+    out.stages = out.stages.map((s, i) => {
+      if (!s || typeof s !== 'object') return s;
+      const st = { ...s };
+      if (typeof st.duration_min === 'string') {
+        const m = /^\s*(\d+(?:\.\d+)?)\s*(?:min|mins|minute|minutes)?\s*$/i.exec(st.duration_min);
+        if (m) { st.duration_min = Number(m[1]); applied.push(`stages[${i}].duration_min text to number`); }
+      }
+      if (typeof st.interviewers === 'string') {
+        st.interviewers = st.interviewers.split(/\s*(?:,|;|\band\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+        applied.push(`stages[${i}].interviewers text to list`);
+      }
+      return st;
+    });
+  }
+  if (out.removed === undefined || out.removed === null) { out.removed = []; applied.push('removed missing to []'); }
+  else if (Array.isArray(out.removed)) {
+    out.removed = out.removed.map((r, i) => {
+      if (!r || typeof r !== 'object') return r;
+      const v = r.source_ref;
+      if (v === undefined || (typeof v === 'string' && /^\s*(|none|null|n\/a)\s*$/i.test(v))) { applied.push(`removed[${i}].source_ref to null`); return { ...r, source_ref: null }; }
+      return r;
+    });
+  }
+  if (Array.isArray(out.rubric)) {
+    out.rubric = out.rubric.map((r, i) => {
+      if (r && typeof r === 'object' && Array.isArray(r.anchors) && r.anchors.length === 5 && r.anchors.every((a) => typeof a === 'string')) {
+        applied.push(`rubric[${i}].anchors list to 1..5`);
+        return { ...r, anchors: { 1: r.anchors[0], 2: r.anchors[1], 3: r.anchors[2], 4: r.anchors[3], 5: r.anchors[4] } };
+      }
+      return r;
+    });
+  }
+  return { output: out, applied };
+}
+
 export function createStep6() {
   return agentDef(6,'Interview Designer',['KB-INT-v1','KB-SRC-v1'],o=>validateInterview(o),async ctx=>{
     const upstream=required(ctx,[3,4]);
@@ -28,6 +74,9 @@ export function createStep6() {
     const posting=upstream[3]; const skills=[...new Set([...(posting.required??[]),...(posting.preferred??[])])];
     const standards=ctx.kb.get('KB-INT-v1').content;
     const response=await ctx.callModel({open_escalations:openEscalations,inputs:{posting,posting_review:upstream[4],interview_standards:standards,skills}});
+    // Normalize sloppy-but-unambiguous shapes (see normalizeInterview); real checks below are unchanged.
+    const { output: normalizedOutput, applied: normalized } = normalizeInterview(response.output);
+    response.output = normalizedOutput;
     enforcePlanningScope(ctx, response.output);
     const errors=validateInterview(response.output,skills,standards);if(errors.length) throw new SchemaError(errors);
     if (response.output.removed.some(item => item.source_ref !== null &&
@@ -43,6 +92,6 @@ export function createStep6() {
     const stages = response.output.stages.map(stage => ({ ...stage,
       duration_min: traced(ctx, stage.duration_min, 'KB-INT-v1', request, `Stage ${stage.name} duration_min`) }));
     return {output:{...response.output, stages},sources:[],summary:'Interview stages, skill mapping and 1–5 scoring rubric validated (no external factual claims).',
-      retrieved:{ dropped_sources: dropped, kb_policy: 'KB-INT-v1' }};
+      retrieved:{ dropped_sources: dropped, kb_policy: 'KB-INT-v1', normalized }};
   });
 }

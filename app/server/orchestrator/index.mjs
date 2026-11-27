@@ -17,6 +17,7 @@ import { KillError, OrchestratorError, SchemaError } from './errors.mjs';
 import { costFor, PRICING_VERSION } from './pricing.mjs';
 import { commitSources, commitCalculations, raiseFlags, buildTraceRegistry } from '../registers/index.mjs';
 import { ProviderError } from '../providers/errors.mjs';
+import { createRedactor } from '../logging/redact.mjs';
 import { affectedStepsAfterHumanChange, normalizeChange, validateFinalSignoff, validateHumanDecision } from '../steps/step9/index.mjs';
 import { validateRequest } from '../steps/step1/validate.mjs';
 import { verifyPackageOutput } from '../steps/step10/index.mjs';
@@ -41,6 +42,8 @@ export const AUTO_RETRY_LIMIT = 2; // Section 21.11: up to 2 automatic retries
 export class Orchestrator {
   constructor({ store, kb, providers, audit, logger, events, config, clock = () => new Date() }) {
     Object.assign(this, { store, kb, providers, audit, logger, config, clock, events: events ?? { say() {} } });
+    // Provider keys (configured or pasted) and key-shaped strings never reach a stored model-output excerpt.
+    this.keyRedactor = createRedactor(() => [config?.envKeys?.anthropic, config?.envKeys?.openai, ...Object.values(providers?.memory?.keys ?? {})].filter((k) => typeof k === 'string' && k.length >= 8));
     this.steps = new Map();
     this.store.setRouting({
       ...Object.fromEntries(Object.entries(ESCALATIONS).map(([code, rule]) => [code, rule.decision_roles])),
@@ -519,7 +522,8 @@ export class Orchestrator {
         const retryable = err instanceof SchemaError || (err instanceof ProviderError && err.retryable);
         if (err instanceof ProviderError && err.usage) { usage.input_tokens += err.usage.input_tokens ?? 0; usage.output_tokens += err.usage.output_tokens ?? 0; }
         const code = err.code ?? (err instanceof SchemaError ? 'SCHEMA_INVALID' : 'INTERNAL_ERROR');
-        this.commitFailedAttempt({ run, step, attempt, revision, def, code, message: String(err.message), validation: err.errors ?? null, usage, started_at, actor });
+        this.commitFailedAttempt({ run, step, attempt, revision, def, code, message: String(err.message), validation: err.errors ?? null, usage, started_at, actor,
+          excerpt: err instanceof SchemaError ? this.modelOutputExcerpt(usage.lastModelOutput) : undefined });
         lastFailure = { code, message: err.message };
         if (!retryable || tries === AUTO_RETRY_LIMIT) break;
         this.say(`Retrying ${this.stepLabel(step)} on ${run_id}: attempt ${attempt + 1} of ${AUTO_RETRY_LIMIT + 1} (reason: ${code}).`);
@@ -579,7 +583,9 @@ export class Orchestrator {
         const envelope = buildRequestEnvelope({
           run_id: run.run_id, step, attempt, revision, request: this.request,
           kb_refs: def.kbRefs, open_flags: this.openFlags(), open_escalations: [], instruction_version: def.instructionKb, ...partial,
-          inputs: { ...partial.inputs, ...(feedback ? { critic_feedback: feedback } : {}) },
+          // Section 21.11: a schema retry carries the validation errors. Done here once for EVERY step so no step can forget it.
+          inputs: { ...partial.inputs, ...(validationErrors?.length && !partial.inputs?.previous_validation_errors ? { previous_validation_errors: validationErrors } : {}),
+            ...(feedback ? { critic_feedback: feedback } : {}) },
         });
         const envErrs = validateRequestEnvelope(envelope);
         if (envErrs.length) throw new Error(`Internal: invalid request envelope: ${envErrs.join('; ')}`);
@@ -598,6 +604,7 @@ export class Orchestrator {
         usage.model = out.usage.model;
         usage.calls++;
         let response = out.response;
+        usage.lastModelOutput = typeof response === 'string' ? response : (response?.output ?? response); // for the failed-attempt excerpt only
         if (typeof response === 'string') {
           try { response = JSON.parse(response); } catch { throw new SchemaError(['model response was not valid JSON']); }
         }
@@ -718,9 +725,20 @@ export class Orchestrator {
     });
   }
 
-  commitFailedAttempt({ run, step, attempt, revision = 1, def, code, message, validation, usage, started_at, actor }) {
+  /**
+   * Bounded, key-redacted excerpt of what the model actually returned, kept on a FAILED schema attempt so a live failure can be diagnosed
+   * (fictional hiring data only). Never put in event-log sentences; step results are only exposed through the existing API shapes.
+   */
+  modelOutputExcerpt(output) {
+    if (output === undefined || output === null) return null;
+    let text;
+    try { text = typeof output === 'string' ? output : JSON.stringify(output); } catch { text = String(output); }
+    return this.keyRedactor.redactString(text ?? '').slice(0, 6000);
+  }
+
+  commitFailedAttempt({ run, step, attempt, revision = 1, def, code, message, validation, usage, started_at, actor, excerpt }) {
     this.store.tx(() => {
-      this.store.insertStepResult({ run_id: run.run_id, step, attempt, revision, status: 'failed', output: { error_code: code, message, validation },
+      this.store.insertStepResult({ run_id: run.run_id, step, attempt, revision, status: 'failed', output: { error_code: code, message, validation, ...(excerpt !== undefined ? { model_output_excerpt: excerpt } : {}) },
         input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, model_id: usage.model, started_at, finished_at: utcNow(this.clock()) });
       this.usageCommit(run.run_id, usage); // billable usage counts even when parsing/validation fails (14A.6)
       this.audit.entry({ run_id: run.run_id, step, agent: def.agent, instruction_version: def.instructionKb, timestamp: utcNow(this.clock()), asked_by: actor.username,

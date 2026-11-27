@@ -281,3 +281,26 @@ test('mock provider failure helper is not reachable over HTTP', async () => {
     void ProviderError;
   } finally { await app.close(); }
 });
+
+test('a schema retry sends the validation errors back to the model for EVERY step (Section 21.11), not just the steps that remembered to', async () => {
+  const app = await makeApp({ blocks: ['M1'] });
+  try {
+    const actor = { username: 'hiring_manager', role: 'hiring_manager' };
+    const seen = [];
+    app.orchestrator.registerStep({
+      step: 2, agent: 'ForgetfulStep', instructionKb: 'KB-AGT-01-v1', kbRefs: ['KB-REQ-v1'],
+      validateOutput: (o) => (o?.good === true ? [] : ['good must be true', 'second problem']),
+      async run(ctx) { const r = await ctx.callModel({ inputs: { note: 'does not forward validationErrors itself' } }); return { output: r.output }; },
+    });
+    app.providers.mock.registerResponder(2, (env) => { seen.push(env.inputs); return { output: { good: seen.length >= 3 } }; });
+    const { run } = app.orchestrator.createRun({ actor, request: validRequest(77) });
+    await app.orchestrator.executeStep(run.run_id, 1, { actor });
+    const out = await app.orchestrator.executeStep(run.run_id, 2, { actor });
+    assert.equal(out.run.current_step, 3);
+    assert.equal(seen.length, 3);
+    assert.ok(!('previous_validation_errors' in seen[0]), 'the first attempt has no errors to report');
+    assert.deepEqual(seen[1].previous_validation_errors, ['good must be true', 'second problem']);
+    assert.deepEqual(seen[2].previous_validation_errors, ['good must be true', 'second problem']);
+    assert.equal(seen[1].note, 'does not forward validationErrors itself', 'the step\'s own inputs are preserved');
+  } finally { await app.close(); }
+});

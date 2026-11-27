@@ -120,3 +120,25 @@ test('a failed schema attempt keeps a bounded, key-redacted model_output_excerpt
     assert.ok(row && typeof row.output.model_output_excerpt === 'string' && row.output.model_output_excerpt.includes('nonsense'));
   } finally { await b.close(); }
 });
+
+// ---- Step 7 live-model tolerance (kept here with the other live-shape tests) ----
+import { normalizePlanner } from '../server/steps/step7/index.mjs';
+import { screenScope } from '../server/steps/step1/scope.mjs';
+
+test('step 7: a sentence for recruiter_hours_basis is wrapped into the object shape; objects and junk are left alone', () => {
+  const a = normalizePlanner({ recruiter_hours_basis: '  Hours from KB-COST-v2.  ', phases: [] });
+  assert.deepEqual(a.output.recruiter_hours_basis, { source: 'KB-COST-v2', notes: 'Hours from KB-COST-v2.' });
+  assert.equal(a.applied.length, 1);
+  const obj = { recruiter_hours_basis: { source: 'x' } };
+  assert.deepEqual(normalizePlanner(obj).output, obj);
+  for (const bad of [null, 5, '', '   ', ['a']]) assert.equal(normalizePlanner({ recruiter_hours_basis: bad }).output.recruiter_hours_basis, bad);
+  assert.equal(normalizePlanner(null).output, null);
+});
+
+test('scope screen: aggregate applicant-count fields are fine; fields about a person still stop for review', () => {
+  const ok = { scenarios: [{ expected_applicants_ref: 'KB-COST-v1', expected_applicants: { low: 57, high: 151 }, applicants_low: 57 }] };
+  assert.equal(screenScope(ok).violation, false);
+  for (const k of ['applicant_name', 'applicants_list', 'candidate_name', 'resume', 'expected_applicants_names', 'linkedin_url']) {
+    assert.equal(screenScope({ [k]: 'x' }).violation, true, k);
+  }
+});

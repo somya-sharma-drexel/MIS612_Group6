@@ -18,6 +18,21 @@ export function validatePlanner(o, requiresTwoScenarios=false) {
   return e;
 }
 
+/**
+ * Live models often write the recruiter-hours basis as a sentence. It is a narrative note only (nothing reads it; the
+ * hours and rates come from KB-COST-v2 in code), so a non-empty string is wrapped into the object shape unchanged.
+ * Anything else is left alone for the real check to reject. Returns a copy and the list of what was normalized.
+ */
+export function normalizePlanner(output) {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return { output, applied: [] };
+  const out = { ...output }; const applied = [];
+  if (typeof out.recruiter_hours_basis === 'string' && out.recruiter_hours_basis.trim()) {
+    out.recruiter_hours_basis = { source: 'KB-COST-v2', notes: out.recruiter_hours_basis.trim() };
+    applied.push('recruiter_hours_basis text to {source,notes}');
+  }
+  return { output: out, applied };
+}
+
 export function createStep7(){
   return agentDef(7,'Planner',['KB-COST-v2','KB-SRC-v1'],o=>validatePlanner(o),async ctx=>{
     const upstream=required(ctx,[2,5,6]);
@@ -35,6 +50,8 @@ export function createStep7(){
     }
     const openBudget=ctx.openFlags().some(f=>f.code==='E1');
     const response=await ctx.callModel({inputs:{requested_start_date:request.requested_start_date,pay:upstream[2],sourcing:upstream[5],interviews:upstream[6],cost_assumptions:costs,requires_two_scenarios:openBudget}});
+    const { output: normalizedOutput, applied: normalized } = normalizePlanner(response.output);
+    response.output = normalizedOutput;
     enforcePlanningScope(ctx, response.output);
     const errors=validatePlanner(response.output,openBudget);if(errors.length) throw new SchemaError(errors);
     // Agent-supplied external benchmarks must pass SF-1..4 in deterministic code.
@@ -63,6 +80,6 @@ export function createStep7(){
       hourlyRate, channelCost, otherPerHire, planningDate: ctx.run.created_at.slice(0, 10),
       requestedStartDate: request.requested_start_date,
     });
-    return {output:{...response.output,phases,benchmarks},retrieved:{dropped_sources:dropped,kb_policy:'KB-COST-v2'},calculations:computed.calculationRecords,flags_raised:computed.flags,sources:acceptedSources,summary:`Planner: projected start ${computed.calculated.C6.projected_start}; C7/C8 calculated in code.`};
+    return {output:{...response.output,phases,benchmarks},retrieved:{dropped_sources:dropped,kb_policy:'KB-COST-v2',normalized},calculations:computed.calculationRecords,flags_raised:computed.flags,sources:acceptedSources,summary:`Planner: projected start ${computed.calculated.C6.projected_start}; C7/C8 calculated in code.`};
   });
 }

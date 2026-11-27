@@ -6,6 +6,10 @@ import { isPlainObject } from '../../../contracts/index.mjs';
 
 const KEY_RULES = /(resume|r[eé]sum[eé]|curriculum|\bcv\b|^cv$|applicant|candidate|linkedin|ssn|social_security)/i;
 
+// Aggregate planning figures are about the pool, not a person ("expected_applicants", "expected_applicants_ref",
+// "applicants_low"). Only these exact count-style names are exempt; any other field containing "applicant" still stops.
+const AGGREGATE_KEY = /^(?:expected_applicants(?:_(?:ref|basis|low|high|count|total|range))?|applicants_(?:low|high|count|total|range))$/i;
+
 const TEXT_RULES = [
   ['NAMED_CANDIDATE', /\b[Cc]andidates?(?:\s*[:-]\s*|\s+(?:(?:is|are|named)\s+)?)[A-Z][a-z]+\s+[A-Z][a-z]+/],
   ['NAMED_APPLICANT', /\b[Aa]pplicants?(?:\s*[:-]\s*|\s+(?:(?:is|are|named)\s+)?)[A-Z][a-z]+\s+[A-Z][a-z]+/],
@@ -28,7 +32,7 @@ export function screenScope(input) {
       node.forEach((n, i) => walk(n, `${path}[${i}]`));
     } else if (isPlainObject(node)) {
       for (const [k, v] of Object.entries(node)) {
-        if (KEY_RULES.test(k)) reasons.push({ rule: 'CANDIDATE_FIELD_NAME', field: `${path}.${k}` });
+        if (KEY_RULES.test(k) && !AGGREGATE_KEY.test(k)) reasons.push({ rule: 'CANDIDATE_FIELD_NAME', field: `${path}.${k}` });
         walk(v, `${path}.${k}`);
       }
     }

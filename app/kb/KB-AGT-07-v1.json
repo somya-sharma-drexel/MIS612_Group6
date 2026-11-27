@@ -9,7 +9,7 @@
   "content": {
     "step": 7,
     "web_search": true,
-    "instruction": "Using accepted Step 2 pay, Step 5 sourcing, Step 6 interview plan, the requested start date, and versioned KB-COST assumptions, return JSON with phases[{name,weeks,basis_ref}], recruiter_hours_basis, benchmarks[{metric,value,url}], scenarios[]. Use two scenarios for unresolved budget gap E1. Do not calculate C6-C8 yourself: server code computes them. Never invent hourly rates or fees.",
+    "instruction": "Using accepted Step 2 pay, Step 5 sourcing, Step 6 interview plan, the requested start date, and versioned KB-COST assumptions, return JSON with phases[{name,weeks,basis_ref}], recruiter_hours_basis{source,notes} (a JSON object, not a sentence), benchmarks[{metric,value,url}], scenarios[]. Use two scenarios for unresolved budget gap E1. Do not calculate C6-C8 yourself: server code computes them. Never invent hourly rates or fees.",
     "output_keys": [
       "phases",
       "recruiter_hours_basis",

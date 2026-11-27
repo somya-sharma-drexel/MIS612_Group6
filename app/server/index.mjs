@@ -5,7 +5,7 @@ import { createServices } from './bootstrap.mjs';
 import { createApp } from './http/app.mjs';
 
 loadDotEnv();
-const config = loadConfig();
+const config = loadConfig(process.env, { autoRun: process.env.HPG_AUTO_RUN !== '0' });
 const svc = createServices(config);
 const server = createApp(svc);
 

@@ -46,6 +46,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     openaiBaseUrl: env.HPG_OPENAI_BASE_URL || 'https://api.openai.com',
     providerTimeoutMs: int(env.HPG_PROVIDER_TIMEOUT_MS, 240000),
     webSearchMaxUses: int(env.HPG_WEB_SEARCH_MAX_USES, 5),
+    // Automatic run (the real server turns it on in server/index.mjs unless HPG_AUTO_RUN=0; library/test use stays manual).
+    autoRun: false,
     sessionTtlMs: 8 * 60 * 60 * 1000,
     ...overrides,
   };

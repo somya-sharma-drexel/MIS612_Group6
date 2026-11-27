@@ -65,6 +65,34 @@ export function createApp(svc) {
     const x = store.getLatestResult(r.run_id, r.current_step);
     return x?.status === 'failed' ? { step: x.step, code: x.output?.error_code ?? null, message: x.output?.message ?? null } : null;
   };
+  // ---- Automatic run: keep advancing a run while it is 'running'; stop where a person is needed, on a failure/stop,
+  // or when it completes. One driver per run (in this process); the orchestrator still does every write, one step at a time.
+  const driving = new Set();
+  function autoDrive(run_id, actor, first = null) {
+    if (!config.autoRun || driving.has(run_id)) return false;
+    driving.add(run_id);
+    events.say(`Automatic run: ${run_id} will keep going on its own until a person is needed.`);
+    (async () => {
+      try {
+        if (first) await first;
+        for (let guard = 0; guard < 12; guard++) {
+          const cur = store.getRun(run_id);
+          if (!cur || cur.status !== 'running') break;
+          await orchestrator.advance(run_id, actor);
+        }
+      } catch (e) {
+        events.say(`Automatic run of ${run_id} stopped on an error (${e?.code ?? 'ERROR'}).`);
+      } finally {
+        driving.delete(run_id);
+        const end = store.getRun(run_id);
+        if (end) events.say(`Automatic run of ${run_id} paused: the run is ${end.status.replaceAll('_', ' ')} at step ${end.current_step}.`);
+      }
+    })();
+    return true;
+  }
+  /** After any action that leaves a run 'running', hand it to the automatic driver (no-op when automatic run is off). */
+  const kick = (run, actor) => { if (run?.status === 'running') autoDrive(run.run_id, actor); return run; };
+
   const detail = (r) => {
     const locked = new Set(store.lockedSteps(r.run_id));
     const steps = Object.entries(STEPS).map(([n, s]) => {
@@ -82,7 +110,7 @@ export function createApp(svc) {
     }));
     return { run: { ...summary(r), request: r.request, prompt_versions: r.prompt_versions,
         token_cap: orchestrator.effectiveCap(r.run_id), token_cap_max: config.tokenCapMax, package_ready: store.getCurrentResult(r.run_id, 10)?.status === 'completed',
-        last_failure: r.status === 'failed' ? lastFailure(r) : null },
+        last_failure: r.status === 'failed' ? lastFailure(r) : null, auto_running: driving.has(r.run_id), auto_enabled: !!config.autoRun },
       steps, flags, decisions: store.listDecisions(r.run_id) };
   };
 
@@ -163,7 +191,8 @@ export function createApp(svc) {
     const { run, replayed } = orchestrator.createRun({ actor: user, request: b.request, test_case_id: b.test_case_id ?? null, idempotencyKey: key });
     if (replayed) return { status: 200, body: { ...detail(run), replayed: true } };
     const out = await orchestrator.executeStep(run.run_id, 1, { actor: user });
-    return { status: 201, body: { ...detail(out.run), replayed: false } };
+    kick(out.run, user);
+    return { status: 201, body: { ...detail(store.getRun(run.run_id)), replayed: false } };
   });
   route('GET', '/api/runs', async (req) => { const u = requireUser(req); return { status: 200, body: { runs: store.listRunsVisibleTo(u).map(summary) } }; });
   route('GET', '/api/runs/:id', async (req, m) => { const u = requireUser(req); return { status: 200, body: detail(visibleRun(u, m.id)) }; });
@@ -183,17 +212,32 @@ export function createApp(svc) {
     const b = await readJson(req);
     if (b === null || typeof b.request !== 'object' || Array.isArray(b.request) || b.request === null) fail(400, 'BAD_REQUEST', 'Body must be { request: {...} }.');
     const out = await orchestrator.resubmit(r.run_id, b.request, u);
-    return { status: 200, body: detail(out.run) };
+    kick(out.run, u);
+    return { status: 200, body: detail(store.getRun(r.run_id)) };
   });
   route('POST', '/api/runs/:id/next', async (req, m) => {
     const u = requireUser(req); const r = visibleRun(u, m.id);
     if (!canAct(u, r)) fail(403, 'FORBIDDEN', 'Only the submitter or the run owner can advance this run.');
+    // Automatic mode: this is only the "resume" fallback (e.g. after a server restart); the driver runs the rest.
+    if (config.autoRun) {
+      if (r.status !== 'running') await orchestrator.advance(r.run_id, u); // throws the proper error for a run that cannot advance
+      else autoDrive(r.run_id, u);
+      return { status: 200, body: { ...detail(store.getRun(r.run_id)), replayed: false } };
+    }
     const out = await orchestrator.advance(r.run_id, u);
     return { status: 200, body: { ...detail(out.run), replayed: out.replayed } };
   });
   route('POST', '/api/runs/:id/retry', async (req, m) => {
     const u = requireUser(req); const r = visibleRun(u, m.id);
     if (!canAct(u, r)) fail(403, 'FORBIDDEN', 'Only the submitter or the run owner can retry this run.');
+    if (config.autoRun && r.status === 'failed') {
+      // Start the retry and return at once; the driver waits for it, then carries on with the later steps.
+      const first = orchestrator.retryFailed(r.run_id, u);
+      first.catch(() => {}); // a failure is recorded on the run; the driver reports it
+      if (store.getRun(r.run_id).status === 'running' && autoDrive(r.run_id, u, first)) return { status: 200, body: detail(store.getRun(r.run_id)) };
+      await first;
+      return { status: 200, body: detail(store.getRun(r.run_id)) };
+    }
     const out = await orchestrator.retryFailed(r.run_id, u);
     return { status: 200, body: detail(out.run) };
   });
@@ -204,13 +248,15 @@ export function createApp(svc) {
     const body=await readJson(req);
     if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'BAD_REQUEST', 'Send a decision object.');
     const out=orchestrator.decideHuman(r.run_id,u,body);
-    return {status:200,body:{...detail(out.run),decisions:out.decisions}};
+    kick(store.getRun(r.run_id),u);
+    return {status:200,body:{...detail(store.getRun(r.run_id)),decisions:out.decisions}};
   });
   route('POST', '/api/runs/:id/signoff', async(req,m)=>{
     const u=requireUser(req);const r=visibleRun(u,m.id);
     const body=await readJson(req);
     const out=orchestrator.signOffHuman(r.run_id,u,body?.reason);
-    return {status:200,body:detail(out.run)};
+    kick(store.getRun(r.run_id),u);
+    return {status:200,body:detail(store.getRun(r.run_id))};
   });
 
   route('POST', '/api/runs/:id/k3-review', async (req, m) => {
@@ -218,7 +264,8 @@ export function createApp(svc) {
     const run = visibleRun(user, m.id);
     const body = await readJson(req);
     const updated = orchestrator.reviewCandidateStop(run.run_id, user, body ?? {});
-    return { status: 200, body: detail(updated) };
+    kick(store.getRun(run.run_id), user);
+    return { status: 200, body: detail(store.getRun(run.run_id)) };
   });
 
   // ---- Step 10: final package (Section 13 Final Package page, FR-12) ----
@@ -246,12 +293,16 @@ export function createApp(svc) {
   route('POST', '/api/runs/:id/restart', async (req, m) => {
     const u = requireUser(req); const r = visibleRun(u, m.id);
     const b = await readJson(req);
-    return { status: 200, body: detail(orchestrator.restartAfterKill(r.run_id, u, { from_step: b?.from_step, reason: b?.reason })) };
+    orchestrator.restartAfterKill(r.run_id, u, { from_step: b?.from_step, reason: b?.reason });
+    kick(store.getRun(r.run_id), u);
+    return { status: 200, body: detail(store.getRun(r.run_id)) };
   });
   route('POST', '/api/runs/:id/continue', async (req, m) => {
     const u = requireUser(req); const r = visibleRun(u, m.id);
     const b = await readJson(req);
-    return { status: 200, body: detail(orchestrator.continueAfterCap(r.run_id, u, { token_cap: b?.token_cap, reason: b?.reason })) };
+    orchestrator.continueAfterCap(r.run_id, u, { token_cap: b?.token_cap, reason: b?.reason });
+    kick(store.getRun(r.run_id), u);
+    return { status: 200, body: detail(store.getRun(r.run_id)) };
   });
 
   // ---- dispatcher ----

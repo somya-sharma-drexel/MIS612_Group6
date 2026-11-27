@@ -300,10 +300,17 @@ async function viewRun(id) {
     h('div', { class: 'row' }, h('a', { class: 'btn secondary', href: `#/runs/${run.run_id}/log` }, 'Run log and cost'),
       run.status === 'returned' ? h('a', { class: 'btn', href: `#/runs/${run.run_id}/edit` }, 'Edit request') : null,
       run.status === 'failed' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/retry`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice('bad', errText(x))); viewRun(id); } }, 'Retry failed step') : null,
-      run.status === 'running' ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/next`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice(x.body?.error?.code === 'STEP_NOT_IMPLEMENTED' ? 'info' : 'bad', errText(x))); else viewRun(id); } }, run.current_step === 10 ? 'Assemble final package' : `Run step ${run.current_step}`) : null,
+      run.status === 'running' && !run.auto_running ? h('button', { onclick: async () => { const x = await api('POST', `/api/runs/${id}/next`, {}); msg.replaceChildren(); if (!x.ok) msg.append(notice(x.body?.error?.code === 'STEP_NOT_IMPLEMENTED' ? 'info' : 'bad', errText(x))); else viewRun(id); } },
+        run.auto_enabled ? 'Resume automatic run' : (run.current_step === 10 ? 'Assemble final package' : `Run step ${run.current_step}`)) : null,
       run.package_ready ? h('a', { class: 'btn', href: `#/runs/${run.run_id}/package` }, 'Open final package') : null),
     msg);
   const banners = [];
+  if (run.auto_running) {
+    banners.push(notice('info', h('strong', {}, `Running automatically (step ${run.current_step}). `), 'The run keeps going on its own and stops when a person is needed, when a step fails, or when the package is ready. This page refreshes by itself.'));
+    setTimeout(() => { if (location.hash === `#/runs/${id}`) viewRun(id); }, 3000);
+  } else if (run.status === 'awaiting_human') {
+    banners.push(notice('info', h('strong', {}, 'Waiting for people. '), 'Escalations are decided by their assigned roles; the Run Owner then signs off, and the final package is assembled automatically.'));
+  }
   if (run.status === 'returned' && steps[1]?.current?.status === 'returned') {
     banners.push(notice('warn', h('strong', {}, 'Step 2 returned this request: no occupation could be matched to the title. '), steps[1].current.output.notes));
   } else if (run.status === 'returned') {

@@ -123,8 +123,11 @@ async function viewHome() {
     : h('ul', { class: 'awaiting' }, runs.map((x) => h('li', {},
       h('a', { href: `#/runs/${x.run_id}` }, `${x.run_id}: ${x.title ?? 'Untitled request'}${x.location ? ` (${x.location.city}, ${x.location.state})` : ''}`),
       h('ul', { class: 'needs' }, x.needs.map((n) => h('li', {}, n.text))))));
-  show('Runs Awaiting Decision', h('section', { class: 'card' }, list),
-    h('p', { class: 'muted' }, 'Scope boundary: hiring-process planning only. No candidate screening, ranking, contacting or rejecting; no applicant data; no job-board, email or ATS actions.'));
+  show('Hiring Plan Generator',
+    h('div', { class: 'card' }, h('h2', {}, 'What this does'),
+      h('p', {}, 'One fictional hiring request becomes one auditable hiring plan. Submit a request and the system runs the planning steps for you (pay benchmark, job posting, sourcing, interview plan, timeline and cost), then stops when a reviewer\'s decision is needed. After the Run Owner signs off, it assembles the final package and PDF. Every run is saved with a full audit log.'),
+      h('p', { class: 'muted' }, 'Scope boundary: hiring-process planning only. No candidate screening, ranking, contacting or rejecting; no applicant data; no job-board, email or ATS actions.')),
+    h('section', { class: 'card' }, h('h2', {}, 'Runs Awaiting Decision'), list));
 }
 
 // ---------------------------------------------------------------- request form
@@ -272,7 +275,7 @@ async function viewNew(editRunId = null) {
           if (r.status >= 500 && r.body?.run) { out.append(notice('bad', `${errText(r)} Open the run to retry.`)); location.hash = `#/runs/${r.body.run.run_id}`; return; }
           if (!r.ok) return out.append(notice('bad', errText(r)));
           location.hash = `#/runs/${r.body.run.run_id}`;
-        } }, editRunId ? 'Resubmit to Step 1' : 'Run Step 1'))));
+        } }, editRunId ? 'Resubmit request' : 'Submit request'))));
   }
   show(editRunId ? 'Correct Request' : 'New Request', stage);
   renderForm();
@@ -337,7 +340,7 @@ async function viewRun(id) {
   const open = flags.filter((f) => f.status === 'open');
   state.runCtx = { flags, decisions };
   const cards = h('ol', { class: 'steps' }, steps.map((s) => h('li', { class: 'step card' }, h('div', { class: 'num', 'aria-hidden': 'true' }, s.step),
-    h('div', {}, h('div', { class: 'row' }, h('h3', {}, s.name), badge(s.status), !s.implemented ? h('span', { class: 'muted' }, 'not part of this build yet') : null),
+    h('div', {}, h('div', { class: 'row' }, h('h3', {}, s.name), badge(s.display_status ?? s.status), !s.implemented ? h('span', { class: 'muted' }, 'not part of this build yet') : null),
       s.current ? stepBody(s) : s.step === 9 && decisions.length ? h('div', {}, h('p', { class: 'muted' }, 'Decisions recorded so far (the run is still waiting for the remaining reviewers or the Run Owner):'), ...decisionSummary(flags, decisions)) : h('p', { class: 'muted' }, s.implemented ? 'Waiting.' : 'Waiting - not implemented in this build.'),
       s.current ? h('details', {}, h('summary', {}, 'Details (JSON)'), h('pre', {}, JSON.stringify(s.current.output, null, 2))) : null))));
   if (run.status === 'completed') banners.push(notice('ok', h('strong', {}, 'Final package ready. '), 'Every number was checked against stored data. Open the final package to read, print or download it.'));

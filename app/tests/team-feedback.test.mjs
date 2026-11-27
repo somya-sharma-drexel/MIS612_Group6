@@ -120,3 +120,27 @@ test('UI: the home page is the awaiting-decision list, decisions are colour-code
   const rule = (sel) => new RegExp(`${sel.replace(/[.[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
   assert.match(rule('button.secondary, .btn.secondary'), /background:\s*var\(--brand\)/, 'secondary buttons no longer look different from primary ones');
 });
+
+// ---- follow-up: step label after decisions, button text, home card ----
+import { makeApp as makeApp2, sessions as sessions2, fixtureRequest as fixtureRequest2, startRun as startRun2, approveOpenEscalations as approve2, runDetail as runDetail2 } from './final-flow.mjs';
+
+test('a step that raised an escalation is shown as escalated until it is decided, then as passed (stored status is untouched)', async () => {
+  const app = await makeApp2(); const ck = await sessions2(app);
+  try {
+    const id = await startRun2(app, ck, await fixtureRequest2(app, ck, 'T1'), 'T1');
+    const before = await runDetail2(app, ck, id);
+    assert.equal(before.steps[3].status, 'escalated'); assert.equal(before.steps[3].display_status, 'escalated');
+    await approve2(app, ck, id);
+    const after = await runDetail2(app, ck, id);
+    assert.equal(after.steps[3].status, 'escalated', 'append-only stored status is never rewritten');
+    assert.equal(after.steps[3].display_status, 'passed');
+    assert.equal(after.steps[0].display_status, 'passed');
+  } finally { await app.close(); }
+});
+
+test('UI text: the request form button says Submit request and the home page keeps its What this does card', () => {
+  const ui = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(ui, /'Resubmit request' : 'Submit request'/); assert.doesNotMatch(ui, /Run Step 1/);
+  assert.match(ui, /'What this does'/); assert.match(ui, /Runs Awaiting Decision/);
+  assert.match(ui, /badge\(s\.display_status \?\? s\.status\)/);
+});

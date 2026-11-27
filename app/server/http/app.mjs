@@ -96,6 +96,14 @@ export function createApp(svc) {
 
   const detail = (r) => {
     const locked = new Set(store.lockedSteps(r.run_id));
+    const allFlags = store.listFlags(r.run_id);
+    // A step stored as 'escalated' finished its work and raised governed escalations. The stored status is append-only and
+    // never rewritten; once every escalation it raised has been decided (cleared) it is DISPLAYED as passed.
+    const displayStatus = (step, status) => {
+      if (status !== 'escalated') return status;
+      const raised = allFlags.filter((f) => f.raised_by_step === step && /^E[1-8]$/.test(f.code));
+      return raised.length && raised.every((f) => f.status === 'cleared') ? 'passed' : status;
+    };
     const steps = Object.entries(STEPS).map(([n, s]) => {
       const step = Number(n);
       const cur = store.getCurrentResult(r.run_id, step);
@@ -103,6 +111,7 @@ export function createApp(svc) {
       return {
         step, name: s.name, owner: s.owner, implemented: orchestrator.hasStep(step) || (step===9 && orchestrator.hasStep(8)),
         status: locked.has(step) ? 'running' : cur?.status ?? 'waiting',
+        display_status: locked.has(step) ? 'running' : displayStatus(step, cur?.status ?? 'waiting'),
         attempts: history.length, current: cur ? { attempt: cur.attempt, revision: cur.revision, status: cur.status, output: cur.output, input_tokens: cur.input_tokens, output_tokens: cur.output_tokens, model_id: cur.model_id } : null,
       };
     });

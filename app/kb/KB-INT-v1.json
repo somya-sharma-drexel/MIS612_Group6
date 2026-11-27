@@ -29,7 +29,29 @@
     "rules": [
       "Questions map to approved skills",
       "Rubric anchors must include scores 1 through 5",
-      "Do not use candidate records or evaluate individuals"
-    ]
+      "Do not use candidate records or evaluate individuals",
+      "Stage durations and interviewers come only from stage_defaults (proposed, pending team approval); never invent them"
+    ],
+    "stage_defaults": {
+      "Recruiter screen": {
+        "duration_min": 30,
+        "interviewers": [
+          "Recruiter"
+        ]
+      },
+      "Structured interview": {
+        "duration_min": 60,
+        "interviewers": [
+          "Hiring manager",
+          "Role specialist"
+        ]
+      },
+      "Hiring manager interview": {
+        "duration_min": 45,
+        "interviewers": [
+          "Hiring manager"
+        ]
+      }
+    }
   }
 }

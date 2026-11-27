@@ -9,7 +9,7 @@
   "content": {
     "step": 6,
     "web_search": true,
-    "instruction": "Use Step 3 skill lists and the versioned interview standards. If E5 or E6 is open, treat the posting as provisional and preserve the escalation for Step 9. Produce JSON with stages[{name,duration_min,interviewers}], questions[{skill,stage,text,format}], rubric[{skill,anchors:{1..5}}], removed[{text,reason,source_ref}]. Cover every approved skill and tie each question to a stage. Do not name or assess any real person. Do not invent company policy, stage rules, or source citations.",
+    "instruction": "Use Step 3 skill lists and the versioned interview standards. If E5 or E6 is open, treat the posting as provisional and preserve the escalation for Step 9. Produce JSON with stages[{name,duration_min,interviewers}], questions[{skill,stage,text,format}], rubric[{skill,anchors:{1..5}}], removed[{text,reason,source_ref}]. For every stage use its duration_min (a positive number) and interviewers (a list of role names) exactly as given in interview_standards.stage_defaults; never leave them null and never invent others. Cover every approved skill and tie each question to a stage. Do not name or assess any real person. Do not invent company policy, stage rules, or source citations.",
     "output_keys": [
       "stages",
       "questions",

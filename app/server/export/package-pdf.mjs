@@ -20,7 +20,6 @@ export function packageToPdf(output, { integrity } = {}) {
   pdf.spacer(6);
   pdf.heading('One-page summary', 2);
   pdf.paragraph(summary.text);
-  if (plan.draft_notices.length) pdf.notice(`Draft policy files in use (team approval pending): ${plan.draft_notices.map((n) => n.id).join(', ')}.`);
   pdf.paragraph(plan.advisory, { size: 8.5 });
 
   for (const section of plan.sections) {

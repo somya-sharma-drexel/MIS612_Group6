@@ -9,6 +9,7 @@ import { listFixtures } from '../kb/fixtures.mjs';
 import { extractFromText } from '../steps/step1/extract.mjs';
 import { packageToPdf } from '../export/package-pdf.mjs';
 import { createRedactor } from '../logging/redact.mjs';
+import { awaitingFor, PAST_STATUSES } from './awaiting.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const MAX_BODY = 64 * 1024;
@@ -194,7 +195,18 @@ export function createApp(svc) {
     kick(out.run, user);
     return { status: 201, body: { ...detail(store.getRun(run.run_id)), replayed: false } };
   });
-  route('GET', '/api/runs', async (req) => { const u = requireUser(req); return { status: 200, body: { runs: store.listRunsVisibleTo(u).map(summary) } }; });
+  // Past Runs = ended runs only (?scope=past): completed, failed, stopped or returned. Default stays every visible run.
+  route('GET', '/api/runs', async (req) => {
+    const u = requireUser(req);
+    const past = new URL(req.url, 'http://localhost').searchParams.get('scope') === 'past';
+    const runs = store.listRunsVisibleTo(u).filter((r) => !past || PAST_STATUSES.includes(r.status));
+    return { status: 200, body: { runs: runs.map(summary) } };
+  });
+  // Home page: what this persona must decide or act on (must be registered before the :id route).
+  route('GET', '/api/runs/awaiting-me', async (req) => {
+    const u = requireUser(req);
+    return { status: 200, body: { runs: awaitingFor(store, u).map(({ run, needs }) => ({ ...summary(run), needs })) } };
+  });
   route('GET', '/api/runs/:id', async (req, m) => { const u = requireUser(req); return { status: 200, body: detail(visibleRun(u, m.id)) }; });
   route('GET', '/api/runs/:id/log', async (req, m) => {
     const u = requireUser(req); const r = visibleRun(u, m.id);

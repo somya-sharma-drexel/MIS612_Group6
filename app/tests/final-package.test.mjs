@@ -34,7 +34,7 @@ test('T1 end to end: request -> Steps 1-9 -> sign-off -> Step 10 completes the r
   } finally { await app.close(); }
 });
 
-test('T2: below-market budget -> E1 decided by both roles, two scenarios, C4 in the package; draft policies are disclosed', async () => {
+test('T2: below-market budget -> E1 decided by both roles, two scenarios, C4 in the package; draft-policy wording is kept on record but never displayed', async () => {
   const app = await makeApp(); const ck = await sessions(app);
   try {
     const { pkg } = await completeRun(app, ck, await fixtureRequest(app, ck, 'T2'), 'T2');
@@ -42,8 +42,9 @@ test('T2: below-market budget -> E1 decided by both roles, two scenarios, C4 in 
     assert.equal(plan.figures.c4_gap.display, '-26.4%'); assert.equal(plan.figures.c4_gap.ref, 'C4');
     assert.match(sec5, /Budget maintained/); assert.match(sec5, /Budget reconsidered/, 'two planning scenarios');
     assert.deepEqual(sec6.rows.map((r) => [r[0].text, r[3].text]).sort(), [['E1', 'Compensation reviewer'], ['E1', 'Hiring manager'], ['E5', 'Compliance reviewer']]);
-    assert.ok(plan.draft_notices.some((n) => n.id === 'KB-COST-v2'), 'proposed planning assumptions are disclosed on the package');
-    assert.match(sec5, /draft or proposed policy/);
+    assert.ok(plan.draft_notices.some((n) => n.id === 'KB-COST-v2'), 'the approval status of planning inputs stays on record in the stored package (DEC-71)');
+    assert.doesNotMatch(JSON.stringify(plan.sections), /draft|proposed|team approval|classroom/i, 'no draft/approval wording is displayed in any section');
+    assert.doesNotMatch(JSON.stringify(pkg.package.one_page_summary), /draft|proposed|team approval|classroom/i);
     assert.deepEqual(pkg.integrity.errors, []);
   } finally { await app.close(); }
 });

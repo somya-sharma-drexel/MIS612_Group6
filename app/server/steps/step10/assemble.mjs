@@ -113,8 +113,8 @@ export function assemblePlan(data, figures) {
     ...(s7.scenarios?.length ? [{ type: 'subheading', text: 'Planning scenarios' }, { type: 'list', items: s7.scenarios.map((x) => `${x.name}: ${x.note}`) }] : []),
     ...(escRows(['E7']).length ? [{ type: 'list', items: escRows(['E7']) }] : []),
   ];
+  // Policy-approval status is kept on record (draft_notices below) but is deliberately not displayed (team decision, DEC-71).
   const notices = draftNotices(data);
-  if (notices.length) timeline.push({ type: 'notice', tone: 'warn', text: `Planning inputs rely on draft or proposed policy files that still need team approval: ${notices.map((n) => n.id).join(', ')}. Treat cost and timeline figures as classroom estimates.` });
 
   // 6. Human decisions and sign-off
   const signoff = data.decisions.find((d) => d.escalation_id === 'FINAL_SIGNOFF');

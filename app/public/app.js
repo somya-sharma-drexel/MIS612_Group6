@@ -115,15 +115,16 @@ function providerCard(view) {
 }
 
 // ---------------------------------------------------------------- home
-function viewHome() {
-  show('Hiring Plan Generator',
-    h('div', { class: 'card' }, h('h2', {}, 'What this does'),
-      h('p', {}, 'One fictional hiring request becomes one auditable hiring plan. This build covers Step 1 (Intake): your request is validated, any problems are returned to you for correction, and the run is saved with a full audit log.'),
-      h('p', { class: 'muted' }, 'Scope boundary: hiring-process planning only. No candidate screening, ranking, contacting or rejecting; no applicant data; no job-board, email or ATS actions.')),
-    h('div', { class: 'grid' },
-      h('a', { class: 'card btn-card', href: '#/new' }, h('h2', {}, 'New Request'), h('p', { class: 'muted' }, 'Fill the guided form or load a test case.')),
-      h('a', { class: 'card btn-card', href: '#/runs' }, h('h2', {}, 'Past Runs'), h('p', { class: 'muted' }, 'Open stored runs, their status and cost.')),
-      h('a', { class: 'card btn-card', href: '#/kb' }, h('h2', {}, 'Knowledge Base'), h('p', { class: 'muted' }, 'Read-only versioned policy and templates.'))));
+async function viewHome() {
+  const r = await api('GET', '/api/runs/awaiting-me');
+  const runs = r.ok ? r.body.runs : [];
+  const list = !r.ok ? notice('bad', errText(r))
+    : !runs.length ? h('p', { class: 'all-set' }, 'Nothing requires your approval. You are all set.')
+    : h('ul', { class: 'awaiting' }, runs.map((x) => h('li', {},
+      h('a', { href: `#/runs/${x.run_id}` }, `${x.run_id}: ${x.title ?? 'Untitled request'}${x.location ? ` (${x.location.city}, ${x.location.state})` : ''}`),
+      h('ul', { class: 'needs' }, x.needs.map((n) => h('li', {}, n.text))))));
+  show('Runs Awaiting Decision', h('section', { class: 'card' }, list),
+    h('p', { class: 'muted' }, 'Scope boundary: hiring-process planning only. No candidate screening, ranking, contacting or rejecting; no applicant data; no job-board, email or ATS actions.'));
 }
 
 // ---------------------------------------------------------------- request form
@@ -334,12 +335,13 @@ async function viewRun(id) {
   const next = steps.find((x) => x.step === run.current_step);
   if (run.status === 'running' && next && !next.implemented) banners.push(notice('info', `Steps 1 to ${run.current_step - 1} are done and saved. Step ${run.current_step} onward is not part of this build yet, so the run waits here.`));
   const open = flags.filter((f) => f.status === 'open');
+  state.runCtx = { flags, decisions };
   const cards = h('ol', { class: 'steps' }, steps.map((s) => h('li', { class: 'step card' }, h('div', { class: 'num', 'aria-hidden': 'true' }, s.step),
     h('div', {}, h('div', { class: 'row' }, h('h3', {}, s.name), badge(s.status), !s.implemented ? h('span', { class: 'muted' }, 'not part of this build yet') : null),
-      s.current ? stepBody(s) : h('p', { class: 'muted' }, s.implemented ? 'Waiting.' : 'Waiting - not implemented in this build.'),
+      s.current ? stepBody(s) : s.step === 9 && decisions.length ? h('div', {}, h('p', { class: 'muted' }, 'Decisions recorded so far (the run is still waiting for the remaining reviewers or the Run Owner):'), ...decisionSummary(flags, decisions)) : h('p', { class: 'muted' }, s.implemented ? 'Waiting.' : 'Waiting - not implemented in this build.'),
       s.current ? h('details', {}, h('summary', {}, 'Details (JSON)'), h('pre', {}, JSON.stringify(s.current.output, null, 2))) : null))));
   if (run.status === 'completed') banners.push(notice('ok', h('strong', {}, 'Final package ready. '), 'Every number was checked against stored data. Open the final package to read, print or download it.'));
-  show(`Run ${run.run_id}`, head, ...banners, recoveryPanel(run, steps), run.status === 'awaiting_human' ? humanCheckpoint(open, decisions, id) : null,
+  show(`Run ${run.run_id}`, head, ...banners, recoveryPanel(run, steps), run.status === 'awaiting_human' ? humanCheckpoint(flags, decisions, id) : null,
     run.status === 'killed' && open.some(f => f.code === 'K3') &&
     ['compliance_reviewer', 'run_owner'].includes(state.user?.role) ? candidateStopReview(id) : null, open.length ? h('div', { class: 'card' }, h('h3', {}, 'Open flags'), h('ul', {}, open.map((f) => h('li', {}, `${f.code} (raised by step ${f.raised_by_step})${f.message ? ': ' + f.message : ''}`)))) : null, cards);
 }
@@ -365,21 +367,48 @@ function candidateStopReview(id) {
     message);
 }
 
+// ---- Step 9 human decisions: every assigned role's decision stays visible to everyone who can see the run ----
+const DECISION_WORD = { approve: ['\u2714', 'Approved'], change: ['\u270E', 'Change requested'], reject: ['\u2716', 'Rejected'] };
+const roleName = (r) => humanize(String(r ?? '').replaceAll('_', ' ')).toLowerCase().replace(/^./, (c) => c.toUpperCase());
+/** Effective (latest) decision per role for one escalation. */
+const latestByRole = (flag, decisions) => { const m = new Map(); for (const d of decisions) if (d.escalation_id === flag.flag_id) m.set(d.role, d); return m; };
+/** One colored line per assigned role: who decided, what, and why - or "waiting". Colour AND words/symbols, never colour alone. */
+function decisionChips(flag, decisions) {
+  const latest = latestByRole(flag, decisions);
+  return h('ul', { class: 'dec-list' }, (flag.decision_roles ?? [...latest.keys()]).map((role) => {
+    const d = latest.get(role); const [sym, word] = d ? DECISION_WORD[d.decision] ?? ['', d.decision] : ['\u2026', 'Pending'];
+    return h('li', { class: `dec dec-${d ? d.decision : 'pending'}` }, h('strong', {}, `${roleName(role)}: `), `${sym} ${word}`,
+      d ? ` by ${d.decided_by}${d.reason ? ` \u2014 ${d.reason}` : ''}` : ' \u2014 waiting for this role');
+  }));
+}
+/** Decisions so far, grouped by escalation (used in the stages list and the completed Step 9 entry). */
+function decisionSummary(flags, decisions) {
+  return flags.filter((f) => /^E[1-8]$/.test(f.code) && decisions.some((d) => d.escalation_id === f.flag_id))
+    .map((f) => h('div', {}, h('strong', {}, `${f.code}${f.status === 'cleared' ? ' (resolved)' : ''}`), decisionChips(f, decisions)));
+}
+/** App-generated escalation text from a stored step output, made status-aware: resolved flags read as resolved. */
+function escalationNote(e) {
+  const ctx = state.runCtx; const f = ctx ? [...ctx.flags].reverse().find((x) => x.code === e.code) : null;
+  if (f && f.status === 'cleared') return h('div', { class: 'notice ok' }, h('strong', {}, `${e.code} resolved. `), 'Decided by the assigned reviewer(s):', decisionChips(f, ctx.decisions));
+  return h('p', { class: 'notice warn' }, `${e.code}: ${e.message}`);
+}
+
 function humanCheckpoint(flags, decisions, id){
  const governed=flags.filter(f=>/^E[1-8]$/.test(f.code));
- const wrapper=h('section',{class:'card'},h('h2',{},'Human Checkpoint — Step 9'),
-  h('p',{class:'muted'},'AI cannot approve a hiring plan. Authorized human reviewers must decide open escalations and record reasons.'),h('p',{class:'notice warn'},'CLASSROOM MOCK / DRAFT POLICY: Planning figures and interview standards require team approval before real-world use.'));
+ const openGoverned=governed.filter(f=>f.status==='open');
+ const wrapper=h('section',{class:'card'},h('h2',{},'Human Checkpoint \u2014 Step 9'),
+  h('p',{class:'muted'},'AI cannot approve a hiring plan. Authorized human reviewers must decide open escalations and record reasons. Each reviewer\u2019s decision is shown to the other reviewers as soon as it is recorded.'));
  const isRejected = decisions.some(d => d.decision === 'reject');
  if (isRejected) wrapper.append(notice('bad', 'A reviewer rejected this plan. Final sign-off is blocked.'));
  for(const flag of governed){
-   const prior = decisions.filter(d => d.escalation_id === flag.flag_id);
-   const latest = new Map(); for (const d of prior) latest.set(d.role, d); // latest decision per role is effective
-   const summary = [...latest.values()].map(d => `${d.role.replaceAll('_', ' ')}: ${d.decision}`).join('; ');
+   const latest = latestByRole(flag, decisions);
    const mine = latest.get(state.user?.role);
    const explain = state.gloss?.[flag.code] ? h('p', { class: 'muted' }, state.gloss[flag.code]) : null;
-   const canDecide = !isRejected && flag.decision_roles.includes(state.user?.role);
+   const decided = flag.status !== 'open';
+   const canDecide = !decided && !isRejected && flag.decision_roles.includes(state.user?.role);
    if (!canDecide) {
-     wrapper.append(h('p', {}, `${flag.code} · ${flag.message || 'Human review needed'}${summary ? ` · ${summary}` : ' · Waiting for the assigned role.'}`), explain);
+     wrapper.append(h('div', { class: 'card' }, h('strong', {}, `${flag.code}${decided ? ' \u2014 resolved' : ''}: ${flag.message || 'Human review needed'}`), explain,
+       decisionChips(flag, decisions)));
      continue;
    }
    const reason=h('input',{type:'text',placeholder:'Required reason / evidence',required:true,'aria-label':`Reason for ${flag.code}`});
@@ -391,7 +420,8 @@ function humanCheckpoint(flags, decisions, id){
    const msg=h('div',{'aria-live':'polite'});
    wrapper.append(h('div',{class:'card'},h('strong',{},`${flag.code}: ${flag.message||'Human review needed'}`),explain,
     h('p',{class:'muted'},'Only the assigned business role can record the decision.'),
-    summary ? h('p',{},`Recorded so far: ${summary}.${mine ? ' You can revise your decision until the assigned reviewers agree.' : ''}`) : null,
+    decisionChips(flag, decisions),
+    mine ? h('p',{class:'muted'},'Your decision is recorded above. You can revise it until the assigned reviewers agree.') : null,
     h('p',{class:'muted'},'Reject closes the plan permanently and blocks Step 10; use Approve or Change if you may still agree.'),
     h('div',{class:'row'},choices,reason,updated,h('button',{onclick:async()=>{
        let new_value=null;
@@ -401,9 +431,9 @@ function humanCheckpoint(flags, decisions, id){
        }
        const r=await api('POST',`/api/runs/${id}/decisions`,{escalation_id:flag.code,decision:choices.value,reason:reason.value,new_value});
        if(!r.ok)put(msg,notice('bad',errText(r)));else viewRun(id);
-     }},'Record decision')),msg));
+     }},mine ? 'Revise decision' : 'Record decision')),msg));
  }
- if(state.user?.role==='run_owner' && !isRejected && !governed.length){
+ if(state.user?.role==='run_owner' && !isRejected && !openGoverned.length){
    const reason=h('input',{type:'text',placeholder:'Required sign-off reason','aria-label':'Final sign-off reason'});
    const msg=h('div',{'aria-live':'polite'});
    wrapper.append(h('div',{class:'row'},reason,h('button',{onclick:async()=>{const r=await api('POST',`/api/runs/${id}/signoff`,{reason:reason.value});if(!r.ok)put(msg,notice('bad',errText(r)));else viewRun(id);}},'Final Run Owner sign-off')),msg);
@@ -421,7 +451,7 @@ function stepBody(s) {
   }
   if (o && !o.kill && !o.error_code && M2_VIEW[s.step]) kids.push(...M2_VIEW[s.step](o, s.current));
   if (o && !o.kill && !o.error_code && M3_VIEW[s.step]) kids.push(...M3_VIEW[s.step](o, s.current));
-  if(s.step===9 && o?.decisions) kids.push(h('p',{},`Human decisions recorded: ${o.decisions.length}.`));
+  if(s.step===9 && o?.decisions) { kids.push(h('p',{},`Human decisions recorded: ${o.decisions.length}.`)); if (state.runCtx) kids.push(...decisionSummary(state.runCtx.flags, state.runCtx.decisions)); }
   if (s.step === 10 && o?.final_plan) kids.push(h('p', {}, o.one_page_summary.text), h('p', {}, `${Object.keys(o.final_plan.figures).length} figures were traced to stored values. `, h('a', { href: `#/runs/${o.run_summary.run_id}/package` }, 'Open the final package')));
   kids.push(h('p', { class: 'muted' }, `Attempts: ${s.attempts}. Tokens in/out: ${s.current.input_tokens}/${s.current.output_tokens}. Model: ${s.current.model_id ?? 'n/a'}.`));
   return h('div', {}, kids);
@@ -468,7 +498,7 @@ const M2_VIEW = {
     h('p', {}, h('strong', {}, o.verdict === 'approve' ? 'Approved' : 'Revise'), ` (review of posting revision ${cur.revision}).`),
     o.fixes.length ? h('ul', {}, o.fixes.map((f) => h('li', {}, `"${f.text_span}": ${f.issue} Suggestion: ${f.suggestion} `, h('span', { class: 'muted' }, `[${f.source_ref}]`)))) : null,
     h('p', {}, h('strong', {}, `Pay rule (${o.pay_rule.location}): `), o.pay_rule.applies === null ? 'not clearly answered by an official source' : o.pay_rule.applies ? 'applies' : 'does not apply', ` - ${o.pay_rule.requirement}`),
-    ...o.escalations.map((e) => h('p', { class: 'notice warn' }, `${e.code}: ${e.message}`))],
+    ...o.escalations.map((e) => escalationNote(e))],
   5: (o) => [
     h('ul', {}, o.channels.map((c) => h('li', {}, h('strong', {}, c.name), ` (${c.type}) - ${c.rationale} `, h('span', { class: 'muted' }, `[${c.fee_ref}]`)))),
     h('p', {}, `Expected applicants: ${nv(o.expected_applicants.low)} to ${nv(o.expected_applicants.high)}. `, h('span', { class: 'muted' }, o.expected_applicants.basis)),
@@ -534,7 +564,6 @@ async function viewPackage(id) {
     integrity?.verified ? h('p', {}, 'Integrity check passed: every figure equals its stored value.') : notice('bad', `Integrity check failed: ${(integrity?.errors ?? ['unknown']).join('; ')}`));
   const cards = h('div', { class: 'grid cards' }, plan.cards.map((c) => h('div', { class: 'card stat' }, h('div', { class: 'muted' }, c.label), h('div', { class: 'stat-value' }, c.cells.flatMap((x, i) => [i ? c.sep : '', cellNode(x, figs)])))));
   const summary = h('section', { class: 'card' }, h('h2', {}, 'One-page summary'), h('p', {}, pkg.one_page_summary.text));
-  const notices = plan.draft_notices.length ? notice('warn', `Draft policy files in use (team approval pending): ${plan.draft_notices.map((n) => n.id).join(', ')}. Treat cost and timeline figures as classroom estimates.`) : null;
   const sections = plan.sections.map((s) => h('section', { class: 'card' }, h('h2', {}, `${s.number}. ${s.title}`), s.blocks.map((b) => blockNode(b, figs))));
   const run = h('section', { class: 'card' }, h('h2', {}, 'Run summary'), h('dl', { class: 'summary' },
     h('dt', {}, 'Tokens through Step 9'), h('dd', {}, `${rs.usage_through_step_9.token_total.toLocaleString('en-US')} (cap ${rs.usage_through_step_9.token_cap.toLocaleString('en-US')})`),
@@ -546,7 +575,7 @@ async function viewPackage(id) {
     plan.appendix.sources.length ? table(['ID', 'URL', 'Date', 'Evidence'], plan.appendix.sources.map((s) => [s.source_id, s.url, s.page_date ?? '', s.figure_or_quote])) : h('p', { class: 'muted' }, 'No web sources were registered.'),
     table(['Calc', 'Formula', 'Inputs', 'Result'], plan.appendix.calculations.map((c) => [c.calc_id, c.formula, c.inputs_refs.join(', '), typeof c.result === 'object' ? `projected start ${c.result.projected_start}` : String(c.result)])),
     h('p', { class: 'muted' }, `Knowledge-base versions: ${plan.appendix.kb_versions.join(', ')}.`));
-  put(root, approval, cards, summary, notices, sections, run, appendix, h('p', { class: 'muted advisory-foot' }, plan.advisory));
+  put(root, approval, cards, summary, sections, run, appendix, h('p', { class: 'muted advisory-foot' }, plan.advisory));
   show(plan.title, bar, root);
 }
 
@@ -566,8 +595,8 @@ async function viewLog(id) {
     h('section', { class: 'card' }, h('h2', {}, 'Decisions and human edits'), h('p', { class: 'muted' }, `Decisions: ${d.decisions.length}. Human edits: ${d.human_edits.length}.`)));
 }
 async function viewRuns() {
-  const r = await api('GET', '/api/runs');
-  show('Past Runs', h('section', { class: 'card' }, r.body.runs.length ? table(['Run', 'Role', 'Location', 'Status', 'Open flags', 'Tokens', 'Cost', 'Submitted'],
+  const r = await api('GET', '/api/runs?scope=past');
+  show('Past Runs', h('p', { class: 'muted' }, 'Runs that are finished or ended. Runs still waiting on a decision are on the home page.'), h('section', { class: 'card' }, r.body.runs.length ? table(['Run', 'Role', 'Location', 'Status', 'Open flags', 'Tokens', 'Cost', 'Submitted'],
     r.body.runs.map((x) => [h('a', { href: `#/runs/${x.run_id}` }, x.run_id), x.title, x.location ? `${x.location.city}, ${x.location.state}` : '', badge(x.status), x.open_flags.join(', '), x.token_total, `$${x.cost_usd.toFixed(4)}`, x.created_at])) : h('p', { class: 'muted' }, 'No runs you can see yet.')));
 }
 async function viewKb(id) {
@@ -592,7 +621,7 @@ async function render() {
   if (!state.user) { if (route !== 'signin') location.hash = '#/signin'; return viewSignIn(); }
   const parts = route.split('/');
   try {
-    if (route === '' ) return viewHome();
+    if (route === '' ) return await viewHome();
     if (route === 'signin') { location.hash = '#/'; return; }
     if (route === 'new') return await viewNew();
     if (route === 'runs') return await viewRuns();

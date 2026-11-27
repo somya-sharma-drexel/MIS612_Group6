@@ -64,10 +64,13 @@ export function createStep7(){
       if(!allPassed(assessment.passed_tests)) { dropped.push({ url: raw?.url ?? null, reasons: assessment.reasons }); continue; }
       acceptedSources.push(sourceRecord(nextSourceId(),cand,assessment,7));
     }
-    const benchmarks = response.output.benchmarks.map(benchmark => {
+    // A benchmark whose source did not pass SF-1..4 is dropped and logged (Section 15.4.6), never trusted and never a
+    // reason to fail the step: the plan itself rests on KB-COST-v2 in code. KB figures restated as "benchmarks" land here too.
+    const droppedBenchmarks = [];
+    const benchmarks = response.output.benchmarks.flatMap(benchmark => {
       const source = acceptedSources.find(s => s.url === benchmark.url);
-      if (!source) throw new SchemaError([`Planner benchmark ${benchmark.metric} has no SF-1..4-approved source`]);
-      return { ...benchmark, value: numeric(numberValue(benchmark.value), source.source_id) };
+      if (!source) { droppedBenchmarks.push({ metric: benchmark.metric, url: benchmark.url, reason: 'No SF-1..4-approved source for this benchmark; not used' }); return []; }
+      return [{ ...benchmark, value: numeric(numberValue(benchmark.value), source.source_id) }];
     });
     if (response.output.phases.some(phase => !knownRef(ctx, phase.basis_ref, request) &&
       !acceptedSources.some(source => source.source_id === phase.basis_ref))) {
@@ -80,6 +83,6 @@ export function createStep7(){
       hourlyRate, channelCost, otherPerHire, planningDate: ctx.run.created_at.slice(0, 10),
       requestedStartDate: request.requested_start_date,
     });
-    return {output:{...response.output,phases,benchmarks},retrieved:{dropped_sources:dropped,kb_policy:'KB-COST-v2',normalized},calculations:computed.calculationRecords,flags_raised:computed.flags,sources:acceptedSources,summary:`Planner: projected start ${computed.calculated.C6.projected_start}; C7/C8 calculated in code.`};
+    return {output:{...response.output,phases,benchmarks},retrieved:{dropped_sources:dropped,kb_policy:'KB-COST-v2',normalized,dropped_benchmarks:droppedBenchmarks},calculations:computed.calculationRecords,flags_raised:computed.flags,sources:acceptedSources,summary:`Planner: projected start ${computed.calculated.C6.projected_start}; C7/C8 calculated in code.`};
   });
 }

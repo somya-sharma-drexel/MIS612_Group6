@@ -346,7 +346,7 @@ test('Step 6 drops an ungoverned interview source (logged, none registered) inst
  }finally{await a.close();}
 });
 
-test('Step 7 external benchmarks: only an SF-1..4-approved source gets an S id and a traced value; failing sources are logged; unsupported benchmarks fail',async()=>{
+test('Step 7 external benchmarks: only an SF-1..4-approved source gets an S id and a traced value; failing sources are logged; unsupported benchmarks are dropped and logged',async()=>{
  const a=await makeApp();
  try{
   const good='https://www.shrm.org/benchmarks/time-to-fill';
@@ -363,6 +363,10 @@ test('Step 7 external benchmarks: only an SF-1..4-approved source gets an S id a
  try{
   b.providers.mock.registerResponder(7,env=>{const o=step7MockResponder(env);o.output.benchmarks=[{metric:'Made up',value:30,url:'https://random-aggregator.test/fill'}];
    return {...o,sources:[{url:'https://random-aggregator.test/fill',page_date:today(),retrieved_at:new Date().toISOString(),figure_or_quote:'30 days'}]};});
-  const id=await start(b);await assert.rejects(()=>drive(b,id),x=>x.code==='STEP_FAILED');
+  // Live-testing change (DEC-69): a benchmark without an approved source is dropped and logged, not a step failure.
+  const id=await start(b);const r2=await drive(b,id);assert.equal(r2.status,'awaiting_human');
+  assert.deepEqual(b.store.getCurrentResult(id,7).output.benchmarks,[]);
+  const e2=b.store.listLogs(id).filter(l=>l.step===7).pop();
+  assert.match(JSON.stringify(e2.retrieved_json??e2.retrieved),/dropped_benchmarks[\s\S]*Made up/);
  }finally{await b.close();}
 });

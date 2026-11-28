@@ -612,7 +612,7 @@ async function viewKb(id) {
   }
   const r = await api('GET', '/api/kb');
   show('Knowledge Base', notice('info', 'Artifacts are versioned and read-only at runtime. There are no edit controls; a change is a new version.'),
-    h('section', { class: 'card' }, table(['Artifact', 'Version', 'Owner (custodian)', 'Effective', 'Purpose'], r.body.artifacts.map((a) => [h('a', { href: `#/kb/${a.id}` }, a.id), a.version, a.custodian, a.effective_date, a.purpose]))));
+    h('section', { class: 'card' }, table(['Artifact', 'Version', 'Effective', 'Purpose'], r.body.artifacts.map((a) => [h('a', { href: `#/kb/${a.id}` }, a.id), a.version, a.effective_date, a.purpose]))));
 }
 
 // ---------------------------------------------------------------- router

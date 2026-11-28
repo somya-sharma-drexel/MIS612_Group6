@@ -72,6 +72,8 @@ a.btn-card:hover { border-color: var(--brand); }
 .stat-value { font-size: 1.35rem; font-weight: 700; }
 .approval { border-left: 6px solid var(--ok); }
 .table-wrap { overflow-x: auto; }
+/* Knowledge Base list: Artifact (1st) and Effective (3rd) stay on one line; Purpose takes the remaining width. */
+.kb-list th:nth-child(1), .kb-list td:nth-child(1), .kb-list th:nth-child(3), .kb-list td:nth-child(3) { white-space: nowrap; }
 .sr-note { color: var(--muted); font-size: .9rem; }
 button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--brand-ink), 0 0 0 2px var(--brand); }
 .advisory-foot { margin-top: 1rem; }

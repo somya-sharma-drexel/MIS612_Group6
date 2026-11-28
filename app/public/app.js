@@ -583,7 +583,7 @@ async function viewPackage(id) {
 }
 
 // ---------------------------------------------------------------- log + cost, past runs, KB
-const table = (cols, rows) => h('table', {}, h('thead', {}, h('tr', {}, cols.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c ?? ''))))));
+const table = (cols, rows, cls) => h('table', cls ? { class: cls } : {},h('thead', {}, h('tr', {}, cols.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c ?? ''))))));
 async function viewLog(id) {
   const r = await api('GET', `/api/runs/${id}/log`);
   if (!r.ok) return show('Run not found', notice('bad', errText(r)));
@@ -612,7 +612,7 @@ async function viewKb(id) {
   }
   const r = await api('GET', '/api/kb');
   show('Knowledge Base', notice('info', 'Artifacts are versioned and read-only at runtime. There are no edit controls; a change is a new version.'),
-    h('section', { class: 'card' }, table(['Artifact', 'Version', 'Effective', 'Purpose'], r.body.artifacts.map((a) => [h('a', { href: `#/kb/${a.id}` }, a.id), a.version, a.effective_date, a.purpose]))));
+    h('section', { class: 'card' }, table(['Artifact', 'Version', 'Effective', 'Purpose'], r.body.artifacts.map((a) => [h('a', { href: `#/kb/${a.id}` }, a.id), a.version, a.effective_date, a.purpose]), 'kb-list')));
 }
 
 // ---------------------------------------------------------------- router
